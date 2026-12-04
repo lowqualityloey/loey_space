@@ -55,6 +55,34 @@ for (const file of dailyFiles) {
 let carried = [];
 let lastCarriedIndent = "";
 
+// Fenced code is documentation, not task state. Track one fence at a time so a
+// task-shaped line inside a fence is neither carried today nor marked forwarded
+// yesterday. The opening marker may be indented by at most three spaces; a
+// backtick fence whose info string contains a backtick is not an opening fence
+// (CommonMark), and only a matching marker at least as long closes the fence.
+let fenceChar = "";
+let fenceLength = 0;
+function fenceMarker(line) {
+  const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  if (!match) return null;
+  if (match[1][0] === "`" && match[2].includes("`")) return null;
+  return { char: match[1][0], length: match[1].length, rest: match[2] };
+}
+function trackFence(line) {
+  const marker = fenceMarker(line);
+  if (!marker) return fenceChar !== "";
+  if (fenceChar === "") {
+    fenceChar = marker.char;
+    fenceLength = marker.length;
+    return true;
+  }
+  if (marker.char === fenceChar && marker.length >= fenceLength && marker.rest.trim() === "") {
+    fenceChar = "";
+    fenceLength = 0;
+  }
+  return true;
+}
+
 if (prevFile) {
   const content = await app.vault.read(prevFile);
   const lines = content.split("\n");
@@ -62,6 +90,9 @@ if (prevFile) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+
+    // Opening, closing and fenced body lines are never headings or tasks.
+    if (trackFence(line)) continue;
 
     // Accepts ## or ### headings — the Tasks heading is "### ✅ Tasks", so an
     // h2-only pattern silently carried nothing forward.
@@ -108,8 +139,17 @@ if (prevFile) {
     const updatedLines = [];
     let inForwardSection = false;
     let didForward = false;
+    // The carry pass may have ended inside an unclosed fence. The forwarding
+    // pass is an independent scan, so it always starts outside a fence.
+    fenceChar = "";
+    fenceLength = 0;
 
     for (const line of lines) {
+      if (trackFence(line)) {
+        updatedLines.push(line);
+        continue;
+      }
+
       if (/^#{2,3}\s+.*(Tomorrow Setup|Tasks)/i.test(line)) {
         inForwardSection = true;
         updatedLines.push(line);
@@ -135,7 +175,7 @@ if (prevFile) {
 if (carried.length > 0) {
   tR += carried.join("\n") + "\n";
 } else {
-  tR += "- [ ] \n";
+  tR += "_No tasks carried forward._\n";
 }
 -%>
 

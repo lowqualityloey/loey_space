@@ -172,3 +172,157 @@ test("carry-forward: a task keeps its trailing ^id when carried to today", async
     `each ^id must appear exactly once, got ${JSON.stringify(ids.sort())}`
   );
 });
+
+test("carry-forward: a fenced example is neither carried nor marked forwarded", async () => {
+  const note = [
+    "---",
+    "type: daily",
+    "---",
+    "",
+    "### ✅ Tasks",
+    "- [ ] Real before",
+    "```markdown",
+    "- [ ] Example inside fence",
+    "```",
+    "- [ ] Real after",
+    "",
+  ].join("\n");
+  const { carried, prevAfter } = await runCarry(note);
+  const join = carried.join("\n");
+
+  assert.match(join, /Real before/, "a real task before the fence still carries");
+  assert.match(join, /Real after/, "a real task after the fence still carries");
+  assert.doesNotMatch(join, /Example inside fence/, "a fenced example is never carried");
+  assert.match(prevAfter, /- \[ \] Example inside fence/, "the fenced example keeps its original checkbox");
+  assert.match(prevAfter, /- \[>\] Real before/, "a carried task before the fence is marked forwarded");
+  assert.match(prevAfter, /- \[>\] Real after/, "a carried task after the fence is marked forwarded");
+});
+
+test("carry-forward: tilde, nested and four-backtick fences are all skipped", async () => {
+  const note = [
+    "---",
+    "type: daily",
+    "---",
+    "",
+    "### ✅ Tasks",
+    "- [ ] Outer before",
+    "````markdown",
+    "- [ ] Four fence example",
+    "```markdown",
+    "- [ ] Nested three fence example",
+    "```",
+    "````",
+    "~~~text",
+    "- [ ] Tilde example",
+    "~~~",
+    "- [ ] Outer after",
+    "",
+  ].join("\n");
+  const { carried, prevAfter } = await runCarry(note);
+  const join = carried.join("\n");
+
+  assert.match(join, /Outer before/);
+  assert.match(join, /Outer after/);
+  for (const example of ["Four fence example", "Nested three fence example", "Tilde example"]) {
+    assert.doesNotMatch(join, new RegExp(example), `${example} must not be carried`);
+    assert.match(prevAfter, new RegExp(`- \\[ \\] ${example}`), `${example} must keep its checkbox`);
+  }
+});
+
+test("carry-forward: a heading inside a fence cannot end the task section", async () => {
+  const note = [
+    "---",
+    "type: daily",
+    "---",
+    "",
+    "### ✅ Tasks",
+    "- [ ] Before fence",
+    "```",
+    "### 🔁 Habits",
+    "- [ ] Not a task",
+    "```",
+    "- [ ] After fence",
+    "",
+  ].join("\n");
+  const { carried } = await runCarry(note);
+  const join = carried.join("\n");
+
+  assert.match(join, /Before fence/);
+  assert.match(join, /After fence/, "a heading inside a fence must not stop the section scan");
+  assert.doesNotMatch(join, /Not a task/);
+});
+
+test("carry-forward: no carried tasks emits prose, not a synthetic checkbox", async () => {
+  const note = [
+    "---",
+    "type: daily",
+    "---",
+    "",
+    "### ✅ Tasks",
+    "_Nothing open._",
+    "",
+  ].join("\n");
+  const { carried } = await runCarry(note);
+  const join = carried.join("\n");
+
+  assert.ok(!carried.some((line) => /^\s*-\s*\[/.test(line)), "no blank task checkbox may be emitted");
+  assert.match(join, /_No tasks carried forward\._/, "the placeholder is prose");
+});
+
+test("carry-forward: a second run over the forwarded note changes nothing", async () => {
+  const note = [
+    "---",
+    "type: daily",
+    "---",
+    "",
+    "### ✅ Tasks",
+    "- [ ] One",
+    "- [/] Two",
+    "",
+  ].join("\n");
+  const first = await runCarry(note);
+  const second = await runCarry(first.prevAfter);
+
+  assert.ok(!second.carried.some((line) => /^\s*-\s*\[( |\/|>)\]/.test(line)),
+    "an already-forwarded note has nothing left to carry, got " + JSON.stringify(second.carried));
+});
+
+test("carry-forward: a fenced Tasks heading outside the section cannot open it", async () => {
+  const note = [
+    "---",
+    "type: daily",
+    "---",
+    "",
+    "### 🔁 Habits",
+    "```markdown",
+    "### ✅ Tasks",
+    "- [ ] Fenced fake",
+    "```",
+    "- [ ] After fence",
+    "",
+  ].join("\n");
+  const { carried } = await runCarry(note);
+  const join = carried.join("\n");
+
+  assert.doesNotMatch(join, /Fenced fake/);
+  assert.doesNotMatch(join, /After fence/, "a heading inside a fence must not start the Tasks section");
+});
+
+test("carry-forward: an unclosed fence does not leak into the forwarding pass", async () => {
+  const note = [
+    "---",
+    "type: daily",
+    "---",
+    "",
+    "### ✅ Tasks",
+    "- [ ] Before an unclosed fence",
+    "```markdown",
+    "- [ ] Inside the unclosed fence",
+    "",
+  ].join("\n");
+  const { carried, prevAfter } = await runCarry(note);
+
+  assert.match(carried.join("\n"), /Before an unclosed fence/);
+  assert.match(prevAfter, /- \[>\] Before an unclosed fence/, "the forwarding pass must scan from the start");
+  assert.match(prevAfter, /- \[ \] Inside the unclosed fence/, "the fenced task keeps its checkbox");
+});
