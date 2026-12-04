@@ -354,7 +354,7 @@ function logAreaEntries(content, area) {
 }
 function logAreaHasSummary(content, area, summary) {
   const needle = summary.trim();
-  return logAreaEntries(content, area).some((entry) => entry.summary.includes(needle));
+  return logAreaEntries(content, area).some((entry) => entry.summary === needle);
 }
 function sortAgentTable(lines, header, limit) {
   let first = header + 1;

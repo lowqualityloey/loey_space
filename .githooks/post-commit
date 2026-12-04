@@ -907,7 +907,7 @@ drain_queue() {
   fi
 
   local started now elapsed seen=0 replayed=0 left=0
-  local r_stamp r_vault r_msg r_day r_time r_note r_key push
+  local r_stamp r_vault r_msg r_day r_time r_key push
   started=$(date +%s 2>/dev/null) || started=0
 
   while IFS="$(printf '\t')" read -r r_stamp r_vault r_msg; do
@@ -941,17 +941,6 @@ drain_queue() {
       r_day="${r_vault%% *}"
       r_time="${r_vault#* }"
       [ "$r_time" = "$r_vault" ] && r_time=""
-    fi
-
-    if [ -n "$r_day" ]; then
-      r_note="01-Daily/${r_day%-*}/${r_day}.md"
-    else
-      r_note="$NOTE_REL"
-    fi
-
-    if [ -f "$CHECK_ROOT/$r_note" ] && grep -Fq -e "$r_msg" "$CHECK_ROOT/$r_note" 2>/dev/null; then
-      replayed=$((replayed + 1))
-      continue
     fi
 
     if [ -n "$r_day" ] && [ -n "$r_time" ]; then

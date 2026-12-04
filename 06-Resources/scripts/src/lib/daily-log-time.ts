@@ -419,13 +419,15 @@ export function logAreaEntries(content: string, area: LogArea): AgentTableRow[] 
   return entries;
 }
 
-/** True when `summary` is already recorded in that area — the only duplicate rule a writer needs. */
+/** True when `summary` is already recorded verbatim in that area — the only duplicate rule a writer needs. */
 export function logAreaHasSummary(content: string, area: LogArea, summary: string): boolean {
-  // The needle stays in the caller's form: agent cells are entity-decoded at read time, and a
-  // personal bullet is compared against the exact escaped form the writer produced. Decoding the
-  // needle itself would let a literal "&lt;" input falsely match a real "<" entry.
+  // Exact equality, not substring: a shorter milestone like "Ship" must never be suppressed by a
+  // different entry such as "Ship the release". The needle stays in the caller's form: agent cells
+  // are entity-decoded at read time, and a personal bullet is compared against the exact escaped
+  // form the writer produced. Decoding the needle itself would let a literal "&lt;" input falsely
+  // match a real "<" entry.
   const needle = summary.trim();
-  return logAreaEntries(content, area).some(entry => entry.summary.includes(needle));
+  return logAreaEntries(content, area).some(entry => entry.summary === needle);
 }
 
 /** Stable chronological sort of one agent table, leaving header and non-rows in place. */

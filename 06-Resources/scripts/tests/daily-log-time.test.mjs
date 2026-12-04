@@ -383,3 +383,83 @@ test('mixed previous and current representations consolidate into the one collap
   assert.equal((updated.match(/^> \[!NOTE\]-\s*🤖/gm) ?? []).length, 1, 'a later write reuses that container');
   assert.match(updated, /^> \[!NOTE\]- 🤖 Show entries \(5\)$/m);
 });
+
+test('an exact summary is required: a longer stored entry never suppresses a shorter one', () => {
+  const content = [
+    '## 📝 Daily Log',
+    '',
+    '### 🤖 Agent Milestones',
+    '',
+    '> [!NOTE]- 🤖 Show entries (1)',
+    '> | Time | Scope | Milestone |',
+    '> | :--- | :--- | :--- |',
+    '> | 10:00&nbsp;AM |  | Ship the release |',
+    '',
+    '---',
+    '## Evening',
+    '',
+  ].join('\n');
+
+  assert.equal(logAreaHasSummary(content, 'agent', 'Ship the release'), true);
+  assert.equal(
+    logAreaHasSummary(content, 'agent', 'Ship'),
+    false,
+    'a shorter needle must not match a longer stored entry',
+  );
+
+  const result = insertAgentMilestone(content, { stamp: '10:05', summary: 'Ship' });
+  assert.equal(result.ok, true);
+  assert.notEqual(result.duplicate, true, 'the shorter milestone is a different entry');
+  assert.match(result.content, /> \| 10:05&nbsp;AM \|  \| Ship \|/);
+  assert.match(result.content, /> \[!NOTE\]- 🤖 Show entries \(2\)/);
+
+  const again = insertAgentMilestone(result.content, { stamp: '10:06', summary: 'Ship' });
+  assert.equal(again.duplicate, true, 'the exact shorter summary still dedupes itself');
+  assert.equal(again.content, result.content);
+});
+
+/** Small deterministic PRNG: property cases stay reproducible without adding a dependency. */
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('property: exact dedupe is symmetric and substring-free for arbitrary text', () => {
+  const random = mulberry32(0x5eed);
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 |<>&_-';
+  const base = ['## 📝 Daily Log', '', '### 🤖 Agent Milestones', '', ''].join('\n');
+
+  for (let caseIndex = 0; caseIndex < 50; caseIndex += 1) {
+    let summary = '';
+    const length = 1 + Math.floor(random() * 10);
+    for (let index = 0; index < length; index += 1) {
+      summary += alphabet[Math.floor(random() * alphabet.length)];
+    }
+    summary = summary.trim() || 'x';
+    const longer = `${summary} tail`;
+
+    // The bug direction: a longer stored entry must not suppress a shorter needle.
+    const longFirst = insertAgentMilestone(base, { stamp: '10:00', summary: longer });
+    assert.equal(longFirst.ok, true, `case ${caseIndex}: long insertion must succeed`);
+    assert.equal(
+      logAreaHasSummary(longFirst.content, 'agent', summary),
+      false,
+      `case ${caseIndex}: ${JSON.stringify(summary)} must not match stored ${JSON.stringify(longer)}`,
+    );
+
+    const shortSecond = insertAgentMilestone(longFirst.content, { stamp: '10:01', summary });
+    assert.notEqual(shortSecond.duplicate, true, `case ${caseIndex}: both entries must coexist`);
+    assert.equal(logAreaHasSummary(shortSecond.content, 'agent', summary), true, `case ${caseIndex}`);
+    assert.equal(logAreaHasSummary(shortSecond.content, 'agent', longer), true, `case ${caseIndex}`);
+
+    // The retry direction: the exact same text remains idempotent.
+    const rerun = insertAgentMilestone(shortSecond.content, { stamp: '10:02', summary });
+    assert.equal(rerun.duplicate, true, `case ${caseIndex}: an exact retry must dedupe`);
+    assert.equal(rerun.content, shortSecond.content, `case ${caseIndex}: an exact retry must be byte-identical`);
+  }
+});
