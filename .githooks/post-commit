@@ -124,18 +124,19 @@
 # for the recovery procedure.
 #
 # THE PENDING QUEUE IS THE LAST-RESORT GUARANTEE. A milestone that cannot be written from this shell
-# is not dropped: it is appended to '.git/heyloey-milestones.pending' with three tab-separated fields
-# — the UTC stamp, the Pacific/Auckland stamp and the summary — and the next commit that can write
-# replays it. The Auckland stamp is the one that decides the day, because that is the day the vault's
-# daily notes are named after. Replay passes the recorded day and time to the CLI as '--date' and
-# '--time', so a record queued at 23:50 lands in the note for the day it happened rather than in the
-# note for the day it was replayed. A two-field record from before the vault stamp existed replays
-# with its literal stamp prefixed and no date invented. A record whose summary is already in its own
-# day's note is retired instead of duplicated. A failed replay stays queued, in order, for the next
-# commit. The queue is drained under its own 'mkdir' lock ('<queue>.lock'), always taken after the
-# coordination lock and never before it, so the two can never deadlock. Losing a milestone is the one
-# unrecoverable outcome, so a queue lock that cannot be taken does not drop the record: it is
-# appended without the lock and the operator is told.
+# is not dropped: it becomes one immutable '.rec' file under '.git/heyloey-milestones.pending.d',
+# holding three tab-separated fields — the UTC stamp, the Pacific/Auckland stamp and the summary.
+# Enqueue is a temporary file plus an atomic rename inside the same directory, so there is no queue
+# lock and no append window in which a kill could lose a record. The Auckland stamp decides the day,
+# because that is the day the vault's daily notes are named after. Replay passes the recorded day and
+# time to the CLI as '--date' and '--time', so a record queued at 23:50 lands in the note for the day
+# it happened rather than in the note for the day it was replayed. A two-field record from before the
+# vault stamp existed replays with its literal stamp prefixed and no date invented. The CLI remains
+# the duplicate authority: exit 3 retires a record without a second write. A failed replay stays
+# exactly where it is, in name order, for the next commit, and a drain leaves every file it did not
+# attempt untouched. A malformed record is reported and left in place without blocking the rest. The
+# pre-existing single-file queue is migrated once: each line becomes a deterministic
+# 'legacy-<hash>.rec', so repeating a half-finished migration cannot duplicate a record.
 #
 # THE PRE-FLIGHT GATE ONLY RUNS FOR A VAULT WE WERE TOLD ABOUT. Writability is probed for real — a
 # create-and-remove in the directory, an append to the file — because a permission bit misses
@@ -392,18 +393,30 @@ fi
 
 key=$(printf '%s|%s' "$vault_day" "$summary" | git hash-object --stdin 2>/dev/null) || key=""
 
-# --- the pending queue ------------------------------------------------------------
+# --- the durable pending queue ----------------------------------------------------
 # A record is three tab-separated fields: the UTC stamp the commit was made, the vault stamp that
 # decides which daily note it belongs to, and the summary. A two-field record from an older hook is
 # still understood: its second column is the message, and no date is invented for it.
-queue=$(git_path heyloey-milestones.pending)
-queue_lock_dir=""
-if [ -n "$queue" ]; then
-  case "$queue" in
-    */heyloey-milestones.pending) queue_lock_dir="$queue.lock" ;;
-    *) queue="" ;;
-  esac
-fi
+#
+# Each accepted record is its own immutable .rec file under this directory. There is no queue lock:
+# a temporary file inside the directory is renamed into place, which is atomic, and a drain never
+# rewrites records it has not attempted. A kill therefore leaves either the original file or a
+# completed one that has not been removed yet; the next drain replays it, and exact dedupe makes the
+# replay harmless.
+queue_dir=$(git_path heyloey-milestones.pending.d)
+queue_legacy=""
+case "$queue_dir" in
+  */heyloey-milestones.pending.d)
+    queue_legacy=$(git_path heyloey-milestones.pending)
+    case "$queue_legacy" in
+      */heyloey-milestones.pending) : ;;
+      *) queue_legacy="" ;;
+    esac
+    ;;
+  *) queue_dir="" ;;
+esac
+record_file=""
+record_seq=0
 
 stamp_utc=$(date -u "+%Y-%m-%d %H:%M" 2>/dev/null) || stamp_utc=""
 stamp_vault=$(TZ=Pacific/Auckland date "+%Y-%m-%d %H:%M" 2>/dev/null) || stamp_vault=""
@@ -472,63 +485,61 @@ probe_file_writable() {
   return 0
 }
 
-# --- the pending queue ------------------------------------------------------------
-queue_lock() {
-  [ -n "$queue_lock_dir" ] || return 1
-  local waited=0
-  while ! mkdir "$queue_lock_dir" 2>/dev/null; do
-    waited=$((waited + 1))
-    [ "$waited" -ge 20 ] && return 1
-    sleep 0.05 2>/dev/null || sleep 1
-  done
-  return 0
-}
-
-queue_unlock() {
-  [ -n "$queue_lock_dir" ] || return 0
-  rmdir "$queue_lock_dir" 2>/dev/null || true
-}
-
-# Appending a record is the hook's last-resort guarantee, so a locked or unwritable queue still gets
-# the record when the write itself is possible: losing the lock costs ordering, losing the record
-# costs the milestone.
+# --- the durable pending queue ----------------------------------------------------
+# Enqueue is a create-and-rename, never an append. The temporary name lives inside the same directory
+# as its destination, so the rename is atomic on every filesystem the queue can live on. A record that
+# cannot be written is reported; losing the record would cost the milestone, so the caller keeps it.
 enqueue_record() {
-  [ -n "$queue" ] || return 0
-  local record="$1"
-  if queue_lock; then
-    if printf '%s\n' "$record" >>"$queue" 2>/dev/null; then
-      queue_unlock
-      return 0
-    fi
-    queue_unlock
-    note "milestone NOT queued: cannot write $queue"
+  [ -n "$queue_dir" ] || return 0
+  local record="$1" tmp file
+  record_seq=$((record_seq + 1))
+  tmp="$queue_dir/.incoming.$$.${record_seq}"
+  if ! mkdir -p "$queue_dir" 2>/dev/null; then
+    note "milestone NOT queued: cannot create $queue_dir"
     return 0
   fi
-  if printf '%s\n' "$record" >>"$queue" 2>/dev/null; then
-    note "pending queue locked ($queue_lock_dir); milestone recorded without the lock"
-  else
-    note "milestone NOT queued: cannot write $queue"
+  if ! printf '%s\n' "$record" >"$tmp" 2>/dev/null; then
+    rm -f "$tmp" 2>/dev/null
+    note "milestone NOT queued: cannot write $queue_dir"
+    return 0
   fi
+  file="$queue_dir/$(date +%s 2>/dev/null || printf '0')-$$-${record_seq}-${RANDOM}.rec"
+  if mv "$tmp" "$file" 2>/dev/null; then
+    record_file="$file"
+    return 0
+  fi
+  rm -f "$tmp" 2>/dev/null
+  note "milestone NOT queued: cannot write $queue_dir"
   return 0
 }
 
-# Removing exactly one record, without 'mv' or 'cp': the queue is rewritten in place from a filtered
-# copy. A grep that matched every line (exit 1) is a success here, not a failure.
-dequeue_record() {
-  [ -n "$queue" ] && [ -f "$queue" ] || return 0
-  local want="$1" listed tmp status
-  queue_lock || return 0
-  listed="$queue.$$.want"
-  tmp="$queue.$$.tmp"
-  printf '%s\n' "$want" >"$listed" 2>/dev/null || { queue_unlock; return 0; }
-  grep -vxF -f "$listed" "$queue" >"$tmp" 2>/dev/null
-  status=$?
-  case "$status" in
-    0|1) cat "$tmp" >"$queue" 2>/dev/null || true ;;
-    *) : ;;
-  esac
-  rm -f "$tmp" "$listed"
-  queue_unlock
+# The old queue was one line per record. Its lines become deterministic files whose names are derived
+# from the line itself, so a crash halfway through migration repeats idempotently: the same line
+# overwrites the same file. The old file is removed only after every line has a file.
+migrate_legacy_queue() {
+  [ -n "$queue_dir" ] && [ -n "$queue_legacy" ] && [ -f "$queue_legacy" ] || return 0
+  local line hash tmp file failed=0
+  mkdir -p "$queue_dir" 2>/dev/null || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    hash=$(printf '%s\n' "$line" | git hash-object --stdin 2>/dev/null) || hash=""
+    if [ -z "$hash" ]; then
+      failed=1
+      continue
+    fi
+    file="$queue_dir/legacy-$hash.rec"
+    tmp="$queue_dir/.incoming.legacy.$$.$hash"
+    if printf '%s\n' "$line" >"$tmp" 2>/dev/null && mv "$tmp" "$file" 2>/dev/null; then
+      continue
+    fi
+    rm -f "$tmp" 2>/dev/null
+    failed=1
+  done <"$queue_legacy"
+  if [ "$failed" -eq 0 ]; then
+    rm -f "$queue_legacy" 2>/dev/null || true
+  else
+    note "pending queue: some legacy records could not be migrated; $queue_legacy is kept"
+  fi
   return 0
 }
 
@@ -779,12 +790,12 @@ if [ "$vault_is_explicit" = true ] || [ "$owns_reconciler" = true ]; then
     gate_problem="$HANDOFF_REL is not writable from this shell"
   fi
   if [ -n "$gate_problem" ]; then
-    if [ -z "$queue" ]; then
+    if [ -z "$queue_dir" ]; then
       note "milestone not logged: $gate_problem, and this repository offers no pending queue to hold it"
       exit 0
     fi
     enqueue_record "$(printf '%s\t%s\t%s' "$stamp_utc" "$stamp_vault" "$queue_msg")"
-    note "milestone queued, not logged now: $gate_problem. The next commit that can write replays it from $queue."
+    note "milestone queued, not logged now: $gate_problem. The next commit that can write replays it from $queue_dir."
     exit 0
   fi
 fi
@@ -891,50 +902,50 @@ run_logger() { # <summary> [--date <day> [--time <HH:MM>]]
 # its budget replaying into the same wall. Each record is replayed into the day note it was stamped
 # for, and a record whose summary is already in that note is retired rather than written twice.
 drain_queue() {
-  [ -n "$queue" ] && [ -s "$queue" ] || return 0
-  queue_lock || return 0
+  [ -n "$queue_dir" ] && [ -d "$queue_dir" ] || return 0
+  migrate_legacy_queue
 
-  local work="$queue.$$.work"
-  if ! cat "$queue" >"$work" 2>/dev/null; then
-    rm -f "$work"
-    queue_unlock
-    return 0
-  fi
-  if ! : >"$queue" 2>/dev/null; then
-    rm -f "$work"
-    queue_unlock
-    return 0
-  fi
-
-  local started now elapsed seen=0 replayed=0 left=0
-  local r_stamp r_vault r_msg r_day r_time r_key push
+  local started now elapsed replayed=0 left=0
+  local record r_stamp r_vault r_msg r_day r_time r_key status
   started=$(date +%s 2>/dev/null) || started=0
 
-  while IFS="$(printf '\t')" read -r r_stamp r_vault r_msg; do
-    [ -n "$r_stamp" ] || continue
+  for record in "$queue_dir"/*.rec; do
+    [ -f "$record" ] || continue
+
+    # Once the budget is spent the remaining files are left exactly where they are: no rewrite, no
+    # re-append, and therefore no window in which a kill could lose a record that was never attempted.
+    now=$(date +%s 2>/dev/null) || now=0
+    elapsed=$((now - started))
+    if [ "$elapsed" -ge "$drain_budget_secs" ]; then
+      break
+    fi
+
+    r_stamp=""
+    r_vault=""
+    r_msg=""
+    IFS=$(printf '\t') read -r r_stamp r_vault r_msg <"$record" || true
+    if [ -z "$r_stamp" ]; then
+      note "pending queue: malformed record left in place: $record"
+      continue
+    fi
 
     # A two-field record from an older hook carries the message in its second column. A second
     # column that is stamp-shaped is a three-field record whose message is empty, which is not one.
     if [ -z "$r_msg" ]; then
       case "$r_vault" in
-        ????-??-??\ ??:??) continue ;;
+        ????-??-??\ ??:??)
+          note "pending queue: malformed record left in place: $record"
+          continue
+          ;;
       esac
       r_msg="$r_vault"
       r_vault=""
     fi
-    [ -n "$r_msg" ] || continue
-
-    push=$(printf '%s\t%s\t%s' "$r_stamp" "$r_vault" "$r_msg")
-
-    now=$(date +%s 2>/dev/null) || now=0
-    elapsed=$((now - started))
-    if [ "$elapsed" -ge "$drain_budget_secs" ]; then
-      printf '%s\n' "$push" >>"$queue" 2>/dev/null || true
-      left=$((left + 1))
+    if [ -z "$r_msg" ]; then
+      note "pending queue: malformed record left in place: $record"
       continue
     fi
 
-    seen=$((seen + 1))
     r_day=""
     r_time=""
     if [ -n "$r_vault" ]; then
@@ -951,24 +962,30 @@ drain_queue() {
       # No day was ever recorded for this one, so none is invented: the literal prefix is kept.
       run_logger "[$r_stamp] $r_msg"
     fi
+    status=$?
 
-    if [ "$?" -eq 0 ]; then
+    if [ "$status" -eq 0 ]; then
       r_key=$(printf '%s|%s' "${r_day:-$vault_day}" "$r_msg" | git hash-object --stdin 2>/dev/null) || r_key=""
       if [ -n "$ledger" ] && [ -n "$r_key" ]; then
         printf '%s\n' "$r_key" >>"$ledger" 2>/dev/null || true
       fi
       replayed=$((replayed + 1))
-    else
-      printf '%s\n' "$push" >>"$queue" 2>/dev/null || true
-      left=$((left + 1))
     fi
-  done <"$work"
 
-  rm -f "$work"
-  queue_unlock
+    # The CLI is the duplicate authority. Exit 3 means it declined the record, so replaying it again
+    # could never succeed. Every other failure stays exactly where it is for the next drain.
+    if [ "$status" -eq 0 ] || [ "$status" -eq 3 ]; then
+      rm -f "$record" 2>/dev/null || true
+    fi
+  done
 
-  if [ "$seen" -gt 0 ]; then
-    note "pending queue: $replayed replayed, $left still queued ($queue)"
+  for record in "$queue_dir"/*.rec; do
+    [ -f "$record" ] || continue
+    left=$((left + 1))
+  done
+
+  if [ "$replayed" -gt 0 ] || [ "$left" -gt 0 ]; then
+    note "pending queue: $replayed replayed, $left still queued ($queue_dir)"
   fi
   return 0
 }
@@ -977,6 +994,7 @@ drain_queue() {
 # The record is queued BEFORE the run: a hook that is interrupted mid-logger still leaves the
 # milestone on record, and a successful run simply removes it again. The queue is drained only after
 # a run that succeeded, so a vault that cannot write is never asked to replay into the same wall.
+migrate_legacy_queue
 record=$(printf '%s\t%s\t%s' "$stamp_utc" "$stamp_vault" "$queue_msg")
 enqueue_record "$record"
 
@@ -988,7 +1006,7 @@ logger_status=$?
 logger_name="$logger"
 
 if [ "$logger_status" -eq 0 ]; then
-  dequeue_record "$record"
+  [ -n "$record_file" ] && rm -f "$record_file" 2>/dev/null
   drain_queue
   if [ -n "${ledger:-}" ] && [ -n "${key:-}" ]; then
     printf '%s\n' "$key" >>"$ledger" 2>/dev/null || true
@@ -1000,10 +1018,10 @@ else
   # message names the first, so pass it through — trimmed, to the terminal only, never into a record.
   note "milestone not logged (logger exit $logger_status) — the commit is unaffected"
   case "$logger_status" in
-    3) dequeue_record "$record"
+    3) [ -n "$record_file" ] && rm -f "$record_file" 2>/dev/null
        note "the CLI declined this milestone (exit 3), so it is not kept for replay" ;;
-    4) note "a record the CLI needs is absent (exit 4); the entry is kept in $queue for the next commit that can write" ;;
-    5|6) note "the write failed (exit $logger_status); the entry is kept in $queue for the next commit that can write" ;;
+    4) note "a record the CLI needs is absent (exit 4); the entry is kept in $queue_dir for the next commit that can write" ;;
+    5|6) note "the write failed (exit $logger_status); the entry is kept in $queue_dir for the next commit that can write" ;;
     124) note "the logger exceeded heyloey.timeout (${timeout_secs}s) and was stopped" ;;
     *) : ;;
   esac

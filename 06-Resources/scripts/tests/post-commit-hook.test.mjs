@@ -277,6 +277,28 @@ function claimPath(repo) {
   return `${lockPath(repo)}.reclaim`;
 }
 
+/** The durable queue: one immutable `.rec` file per accepted record. */
+function queueDir(repo) {
+  return path.join(repo, ".git", "heyloey-milestones.pending.d");
+}
+
+function legacyQueuePath(repo) {
+  return path.join(repo, ".git", "heyloey-milestones.pending");
+}
+
+function queueRecords(repo) {
+  const dir = queueDir(repo);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith(".rec"))
+    .sort();
+}
+
+function seedLegacyQueue(repo, records) {
+  write(legacyQueuePath(repo), records.map((record) => record.join("\t")).join("\n") + "\n");
+}
+
 /**
  * A hand-written lock, shaped exactly as a run leaves one.
  *
@@ -1419,6 +1441,188 @@ test("a lock whose writer cannot be accounted for is never reclaimed", (t) => {
     assert.equal(sha256(path.join(repo, dailyRel())), before, "a refused reclaim writes nothing");
     assert.deepEqual(ledgerKeys(repo), []);
     assert.ok(!fs.existsSync(claimPath(repo)), "a refused reclaim must not leave a claim behind");
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// The durable queue. A milestone that cannot be written now is not dropped: each record is its own
+// immutable file, so a kill during replay cannot truncate records that have not been attempted yet.
+// ---------------------------------------------------------------------------------------------
+
+test("a failed logging run leaves an immutable record in pending.d", (t) => {
+  const repo = makeVaultRepo(t);
+  activate(repo);
+  const summary = "Ship a durable queue record";
+  const failing = makeToolbox({ node: "#!/bin/sh\nexit 5\n" });
+  t.after(() => cleanup(failing));
+
+  const result = commit(repo, `feat: durable\n\n${TRAILER} ${summary}`, {
+    PATH: `${failing}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  const records = queueRecords(repo);
+  assert.equal(records.length, 1, "the failed record must survive as exactly one file");
+  assert.match(records[0], /\.rec$/, "records are named .rec, never a temporary name");
+  assert.ok(!fs.existsSync(legacyQueuePath(repo)), "a fresh failure must not use the legacy queue");
+  const fields = read(path.join(queueDir(repo), records[0])).trimEnd().split("\t");
+  assert.equal(fields.length, 3, "the record keeps its three tab-separated fields");
+  assert.equal(fields[2], summary);
+  assert.match(result.stderr, /kept in .*heyloey-milestones\.pending\.d/);
+});
+
+test("a later successful run replays a failed record exactly once", (t) => {
+  const repo = makeVaultRepo(t);
+  activate(repo);
+  const summary = "Replay the failed record once";
+  const failing = makeToolbox({ node: "#!/bin/sh\nexit 5\n" });
+  t.after(() => cleanup(failing));
+  assert.equal(
+    commit(repo, `feat: first\n\n${TRAILER} ${summary}`, {
+      PATH: `${failing}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+    }).status,
+    0
+  );
+  assert.equal(queueRecords(repo).length, 1, "fixture precondition: one record is waiting");
+
+  // The retry is a different commit, so its live run logs a different summary and leaves the queued
+  // one to the drain: otherwise the live run and the replay would both be writing the same milestone.
+  assert.equal(
+    commit(repo, `feat: second\n\n${TRAILER} A different live milestone`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+  const retry = runHook(repo, { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` });
+
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(logEntries(repo, summary).length, 1, "the replay must write one daily entry, not two");
+  assert.equal(queueRecords(repo).length, 0, "a successful replay removes its own record");
+  assert.equal(new Set(ledgerKeys(repo)).size, 2, "each of the two successful summaries is recorded once");
+});
+
+test("legacy queue records migrate to deterministic files without duplicates", (t) => {
+  const repo = makeVaultRepo(t);
+  activate(repo);
+  const legacy = [
+    ["2026-12-04 21:00", "2026-12-05 10:00", "Legacy first"],
+    ["2026-12-04 21:01", "2026-12-05 10:01", "Legacy second"],
+    ["2026-12-04 21:02", "2026-12-05 10:02", "Legacy third"],
+  ];
+  seedLegacyQueue(repo, legacy);
+  assert.equal(
+    commit(repo, `feat: before migration\n\n${TRAILER} Migration live run`, { HEYLOEY_LOG: "off" })
+      .status,
+    0
+  );
+  const failingLegacy = makeToolbox({
+    node: "#!/bin/sh\ncase \"$*\" in *Legacy*) exit 5 ;; esac\nexit 0\n",
+  });
+  t.after(() => cleanup(failingLegacy));
+  const env = { PATH: `${failingLegacy}:${path.dirname(process.execPath)}:/usr/bin:/bin` };
+
+  const first = runHook(repo, env);
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(!fs.existsSync(legacyQueuePath(repo)), "the legacy file is removed after its lines are files");
+  assert.equal(queueRecords(repo).length, 3, "three lines become three independent records");
+
+  assert.equal(
+    commit(repo, `feat: after migration\n\n${TRAILER} Second live`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+  const second = runHook(repo, env);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(queueRecords(repo).length, 3, "a second migration must not duplicate surviving records");
+});
+
+test("an orphan temporary file is ignored while a real record still replays", (t) => {
+  const repo = makeVaultRepo(t);
+  activate(repo);
+  const dir = queueDir(repo);
+  fs.mkdirSync(dir, { recursive: true });
+  write(path.join(dir, ".incoming-orphan"), "not a record, and never replayed\n");
+  write(path.join(dir, "0000000001-000001-000001-00001.rec"), "stamp\tstamp\tOrphan-adjacent record\n");
+  assert.equal(
+    commit(repo, `feat: orphan\n\n${TRAILER} Live beside an orphan`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+  const ok = makeToolbox({ node: "#!/bin/sh\nexit 0\n" });
+  t.after(() => cleanup(ok));
+
+  const result = runHook(repo, { PATH: `${ok}:${path.dirname(process.execPath)}:/usr/bin:/bin` });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(queueRecords(repo).length, 0, "the real record must be replayed and removed");
+  assert.ok(fs.existsSync(path.join(dir, ".incoming-orphan")), "an orphan temp file is inert, not deleted");
+  assert.ok(
+    !fs.readdirSync(dir).some((name) => name.endsWith(".tmp")),
+    "a normal run must not leave a temporary name behind"
+  );
+});
+
+test("SIGKILL during a drain leaves every migrated record for the next run", async (t) => {
+  const repo = makeVaultRepo(t);
+  activate(repo);
+  const backlog = [
+    ["2026-12-04 21:10", "2026-12-05 10:10", "Backlog one survives"],
+    ["2026-12-04 21:11", "2026-12-05 10:11", "Backlog two survives"],
+    ["2026-12-04 21:12", "2026-12-05 10:12", "Backlog three survives"],
+  ];
+  seedLegacyQueue(repo, backlog);
+  assert.equal(
+    commit(repo, `feat: drain kill\n\n${TRAILER} Live before the kill`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+
+  const marker = path.join(os.tmpdir(), `post-commit-drain-128833.marker`);
+  const pidFile = path.join(os.tmpdir(), `post-commit-drain-128833.pid`);
+  const slow = makeToolbox({
+    node: [
+      "#!/bin/sh",
+      `case "$*" in`,
+      `  *Backlog*)`,
+      `    if [ ! -e '${marker}' ]; then`,
+      `      : > '${marker}'`,
+      `      printf '%s\\n' "$$" > '${pidFile}'`,
+      "      sleep 300",
+      "    fi",
+      "    ;;",
+      "esac",
+      "exit 0",
+      "",
+    ].join("\n"),
+  });
+  t.after(() => cleanup(slow, marker, pidFile));
+  const { child, done } = runHookDetached(t, repo, {
+    PATH: `${slow}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+  });
+  t.after(() => {
+    try {
+      process.kill(Number(read(pidFile).trim()), "SIGKILL");
+    } catch {
+      /* already gone */
+    }
+  });
+  assert.ok(await waitFor(() => fs.existsSync(marker)), "the first replay must be in progress before the kill");
+  const writerPid = Number(read(pidFile).trim());
+
+  child.kill("SIGKILL");
+  await new Promise((resolve) => child.on("close", resolve));
+  process.kill(writerPid, "SIGKILL");
+  assert.ok(await waitFor(() => !processAlive(writerPid)), "the writer must be dead before the next run");
+
+  assert.ok(!fs.existsSync(legacyQueuePath(repo)), "migration completed before the drain started");
+  assert.equal(queueRecords(repo).length, 3, "a kill in the drain must leave every record, not truncate them");
+
+  assert.equal(
+    commit(repo, `feat: after the kill\n\n${TRAILER} Live after the kill`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+  const retry = await runHookDetached(t, repo, {
+    PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`,
+  }).done;
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(queueRecords(repo).length, 0, "the next drain must replay and retire all three");
+  for (const [, , summary] of backlog) {
+    assert.equal(logEntries(repo, summary).length, 1, `${summary} must land exactly once`);
   }
 });
 
