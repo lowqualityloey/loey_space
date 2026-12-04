@@ -54,6 +54,33 @@ var ROUTES = {
 };
 var TOKEN_RE = new RegExp("#(" + Object.keys(ROUTES).join("|") + ")\\b", "i");
 
+// 06-Resources/scripts/src/lib/daily-log-time.ts
+var LOG_AREA_HEADINGS = {
+  personal: "### \u{1F9CD} Personal Log",
+  agent: "### \u{1F916} Agent Milestones",
+  github: "### \u{1F419} GitHub Activity"
+};
+var LOG_AREA_ORDER = ["personal", "agent", "github"];
+var LOG_AREA_BY_HEADING = new Map(
+  LOG_AREA_ORDER.map((area) => [LOG_AREA_HEADINGS[area], area])
+);
+function aucklandDate(date = /* @__PURE__ */ new Date()) {
+  return aucklandStamp(date).date;
+}
+function aucklandStamp(date = /* @__PURE__ */ new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Pacific/Auckland",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const part = (name) => parts.find((value) => value.type === name).value;
+  return { date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
+}
+
 // 06-Resources/scripts/src/vault-init.ts
 var REQUIRED_MARKERS = ["AGENTS.md", "99-Templates"];
 var TEMPLATES_DIR = path.resolve(__dirname, "..", "scaffold");
@@ -83,7 +110,7 @@ function usage() {
   ].join("\n");
 }
 function today() {
-  return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  return aucklandDate();
 }
 function buildCaptureDump(created) {
   const tokens = Object.keys(ROUTES).map((token) => `#${token}`).join(", ");

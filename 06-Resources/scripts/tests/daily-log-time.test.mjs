@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  aucklandDate,
   aucklandStamp,
   displayLogTime,
   insertAgentMilestone,
@@ -428,6 +429,31 @@ function mulberry32(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+test('the Auckland calendar day crosses midnight at the local boundary, not UTC midnight', () => {
+  assert.equal(aucklandDate(new Date('2026-12-04T10:59:00Z')), '2026-12-04', '23:59 NZDT is still 4 December');
+  assert.equal(aucklandDate(new Date('2026-12-04T11:00:00Z')), '2026-12-05', '00:00 NZDT is 5 December');
+  assert.equal(aucklandDate(new Date('2026-06-30T11:59:00Z')), '2026-06-30', '23:59 NZST is still 30 June');
+  assert.equal(aucklandDate(new Date('2026-06-30T12:00:00Z')), '2026-07-01', '00:00 NZST is 1 July');
+});
+
+test('property: the Auckland date helper agrees with the Auckland stamp for arbitrary instants', () => {
+  const random = mulberry32(0xda7e);
+  const start = Date.parse('2026-01-01T00:00:00Z');
+  const span = Date.parse('2027-01-01T00:00:00Z') - start;
+
+  for (let caseIndex = 0; caseIndex < 200; caseIndex += 1) {
+    const instant = new Date(start + Math.floor(random() * span));
+    const date = aucklandDate(instant);
+    assert.match(date, /^\d{4}-\d{2}-\d{2}$/, `case ${caseIndex}: ${instant.toISOString()}`);
+    assert.equal(date, aucklandStamp(instant).date, `case ${caseIndex}: ${instant.toISOString()}`);
+    const utcDay = instant.toISOString().slice(0, 10);
+    assert.ok(
+      Math.abs(Date.parse(date + 'T00:00:00Z') - Date.parse(utcDay + 'T00:00:00Z')) <= 86400000,
+      `case ${caseIndex}: ${instant.toISOString()} must be within one day of UTC`,
+    );
+  }
+});
 
 test('property: exact dedupe is symmetric and substring-free for arbitrary text', () => {
   const random = mulberry32(0x5eed);

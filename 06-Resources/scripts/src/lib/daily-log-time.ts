@@ -75,6 +75,11 @@ export interface LogBounds {
   end: number;
 }
 
+/** The Pacific/Auckland calendar day for an instant, independent of the host timezone. */
+export function aucklandDate(date = new Date()): string {
+  return aucklandStamp(date).date;
+}
+
 export function aucklandStamp(date = new Date()): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit',

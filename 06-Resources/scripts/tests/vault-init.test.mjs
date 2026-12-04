@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseDumpLines } from "../src/lib/triage.ts";
+import { aucklandDate } from "../src/lib/daily-log-time.ts";
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(TEST_DIR, "..", "..", "..");
@@ -63,6 +64,11 @@ test("a run on a bare vault creates all four records and exits 0", (t) => {
   for (const rel of CREATED_FILES) {
     assert.ok(fs.existsSync(path.join(root, rel)), `expected ${rel} to be created`);
   }
+  assert.match(
+    fs.readFileSync(path.join(root, "00-Inbox", "quick-capture-dump.md"), "utf8"),
+    new RegExp(`^created: ${aucklandDate()}$`, "m"),
+    "the generated capture dump must be dated by the Pacific/Auckland calendar day"
+  );
   assert.match(result.stdout, /4 created, 0 already present/);
 });
 

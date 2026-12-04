@@ -82,6 +82,9 @@ function calloutBlockEnd(lines, start, limit) {
     end += 1;
   return end;
 }
+function aucklandDate(date = /* @__PURE__ */ new Date()) {
+  return aucklandStamp(date).date;
+}
 function aucklandStamp(date = /* @__PURE__ */ new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Pacific/Auckland",
@@ -1413,7 +1416,7 @@ function resolveInsideVault(root, rel) {
   return isInsideVault(realRoot, realProbe) ? absolute : null;
 }
 function todayStr() {
-  return aucklandStamp().date;
+  return aucklandDate();
 }
 function timeStr(date = /* @__PURE__ */ new Date()) {
   return aucklandStamp(date).time;

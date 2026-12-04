@@ -29,6 +29,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { DUMP_PATH, ROUTES, TRIAGED_HEADING } from './lib/triage';
+import { aucklandDate } from './lib/daily-log-time';
 
 /** A directory is a vault only if it carries the files every other path assumes. */
 const REQUIRED_MARKERS = ['AGENTS.md', '99-Templates'];
@@ -78,7 +79,7 @@ function usage(): string {
 }
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return aucklandDate();
 }
 
 /**

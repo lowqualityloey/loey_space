@@ -29,6 +29,7 @@ import { execFileSync } from 'child_process';
 // imported ENTRY file fires inside this bundle too. Sharing from `lib/` is what keeps
 // `npm run hygiene` from printing the link audit first.
 import { extractWikilinks, parseAliases } from './lib/links';
+import { aucklandDate } from './lib/daily-log-time';
 
 // Review metadata, transcribed from `06-Resources/Guides/Tagging & Properties.md`
 // § "Required Fields by Type" (the "Review metadata" column). Exactly these four types
@@ -490,7 +491,7 @@ export function auditRot(
     maxMemoryBytes?: number;
   } = {}
 ): RotReport {
-  const referenceDate = options.today ?? new Date().toISOString().slice(0, 10);
+  const referenceDate = options.today ?? aucklandDate();
   const refMs = parseIsoDateUtc(referenceDate) ?? Date.now();
   const maxLines = options.maxMemoryLines ?? 200;
   const maxBytes = options.maxMemoryBytes ?? 8192;

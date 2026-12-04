@@ -28,6 +28,7 @@
  */
 import * as fs from 'fs';
 import {
+  aucklandDate,
   aucklandStamp,
   displayLogTime,
   normalizeDailyLog,
@@ -632,7 +633,7 @@ function resolveInsideVault(root: string, rel: string): string | null {
 }
 
 function todayStr(): string {
-  return aucklandStamp().date;
+  return aucklandDate();
 }
 
 function timeStr(date: Date = new Date()): string {

@@ -88,6 +88,33 @@ function extractWikilinks(content) {
   return links;
 }
 
+// 06-Resources/scripts/src/lib/daily-log-time.ts
+var LOG_AREA_HEADINGS = {
+  personal: "### \u{1F9CD} Personal Log",
+  agent: "### \u{1F916} Agent Milestones",
+  github: "### \u{1F419} GitHub Activity"
+};
+var LOG_AREA_ORDER = ["personal", "agent", "github"];
+var LOG_AREA_BY_HEADING = new Map(
+  LOG_AREA_ORDER.map((area) => [LOG_AREA_HEADINGS[area], area])
+);
+function aucklandDate(date = /* @__PURE__ */ new Date()) {
+  return aucklandStamp(date).date;
+}
+function aucklandStamp(date = /* @__PURE__ */ new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Pacific/Auckland",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const part = (name) => parts.find((value) => value.type === name).value;
+  return { date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
+}
+
 // 06-Resources/scripts/src/vault-hygiene.ts
 var REVIEW_TYPES = /* @__PURE__ */ new Set(["project", "learning", "concept", "personal"]);
 var REVIEW_CYCLES = /* @__PURE__ */ new Set(["14d", "30d", "90d"]);
@@ -401,7 +428,7 @@ function parseIsoDateUtc(dateStr) {
   return Number.isNaN(ms) ? null : ms;
 }
 function auditRot(root, options = {}) {
-  const referenceDate = options.today ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const referenceDate = options.today ?? aucklandDate();
   const refMs = parseIsoDateUtc(referenceDate) ?? Date.now();
   const maxLines = options.maxMemoryLines ?? 200;
   const maxBytes = options.maxMemoryBytes ?? 8192;

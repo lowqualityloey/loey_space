@@ -23,6 +23,7 @@ import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { auditVaultHygiene, auditRot } from "../vault-hygiene.js";
+import { aucklandDate } from "../src/lib/daily-log-time.ts";
 
 const BUNDLE = fileURLToPath(new URL("../vault-hygiene.js", import.meta.url));
 
@@ -522,6 +523,16 @@ test("a vault that is not a git worktree falls back to the walk, without a fatal
 // ---------------------------------------------------------------------------------------
 // Anti-Rot extensions (auditRot / --check-rot): memory budget, overdue reviews, skills.
 // ---------------------------------------------------------------------------------------
+
+test("auditRot defaults its reference date to the Pacific/Auckland calendar day", () => {
+  const root = makeFixture({});
+  try {
+    const rot = auditRot(root, {});
+    assert.equal(rot.referenceDate, aucklandDate(), "the default must not slice the UTC ISO date");
+  } finally {
+    cleanup(root);
+  }
+});
 
 test("auditRot evaluates memory budget, overdue review cycles, and skill guardrails without echoing content", () => {
   const root = makeFixture({
