@@ -56,6 +56,12 @@ jobs:
       - name: 🧪 Run Unit Test Suite
         run: npm test
 
+      # Tri-state: recorded-absent and bridged-valid pass; a partial or drifted
+      # HomePulse bundle fails and names the mismatch instead of reporting the
+      # approved plugin-state-only release as a broken bridge.
+      - name: 🏠 Verify HomePulse Recorded State
+        run: npm run check-homepulse
+
       - name: 📋 Validate Vault Templates
         run: npm run validate-templates
 

@@ -1,0 +1,8 @@
+{
+  "upstreamVersion": "1.1.4",
+  "bundleSha256": "3f92f61491e2279fbb599ba2a22b66c94591180e17dd42f2b1259fe00c2d6cac",
+  "preludeSha256": "1b13db285298fd630c5d73bc6dc977bdedc114413ef0a1e579a2e4a26249e9fa",
+  "bridge": "absent",
+  "recordedAt": "2026-12-05",
+  "source": "upstream release, no local bridge"
+}

@@ -26,7 +26,8 @@
     "check-rot": "node 06-Resources/scripts/vault-hygiene.js --check-rot --include-ignored",
     "init:vault": "node 06-Resources/scripts/vault-init.js",
     "backup": "node 06-Resources/scripts/backup-vault.js",
-    "patch-homepulse": "node 06-Resources/scripts/apply-homepulse-prelude.mjs"
+    "patch-homepulse": "node 06-Resources/scripts/apply-homepulse-prelude.mjs",
+    "check-homepulse": "node 06-Resources/scripts/apply-homepulse-prelude.mjs --check"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
