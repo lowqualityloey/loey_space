@@ -119,7 +119,12 @@ function makeFullVault(t) {
 }
 
 function run(args, cwd = REPO_ROOT) {
-  return spawnSync(process.execPath, [BUNDLE, ...args], { cwd, encoding: "utf8" });
+  // The CLI prefers LOEY_SPACE_DIR over the working directory, so an exported value in the
+  // caller's shell would silently retarget these fixtures at the owner's real vault. Scrub it
+  // here; the regression test below pins the same guard.
+  const env = { ...process.env };
+  delete env.LOEY_SPACE_DIR;
+  return spawnSync(process.execPath, [BUNDLE, ...args], { cwd, env, encoding: "utf8" });
 }
 
 function sha256(file) {
@@ -189,6 +194,32 @@ test("--root targets that directory, independently of the working directory", (t
     `--root must read the named vault's daily note:\n${result.stdout}`
   );
   assert.deepEqual(fs.readdirSync(elsewhere), [], "the target is the named vault, never the cwd");
+});
+
+test("an exported LOEY_SPACE_DIR cannot retarget a fixture-based command", (t) => {
+  const target = makeFullVault(t);
+  const decoy = makeFullVault(t);
+  const decoyBefore = snapshot(decoy);
+
+  // Reproduce the caller's shell export. `run` must scrub it before spawning the CLI, whose
+  // root resolution prefers LOEY_SPACE_DIR over the working directory; otherwise this dry-run
+  // would report the decoy as the target instead of the fixture it is running in.
+  const previous = process.env.LOEY_SPACE_DIR;
+  process.env.LOEY_SPACE_DIR = decoy;
+  t.after(() => {
+    if (previous === undefined) delete process.env.LOEY_SPACE_DIR;
+    else process.env.LOEY_SPACE_DIR = previous;
+  });
+
+  const result = run(["done", "Ship the parser fix", "--dry-run"], target);
+
+  assert.equal(result.status, 0, `expected exit 0: ${result.stderr}`);
+  assert.match(
+    result.stdout,
+    /Dry run — nothing was written\. Vault: \.$/m,
+    `the cwd fixture must stay the target, not the exported vault:\n${result.stdout}`
+  );
+  assert.deepEqual(snapshot(decoy), decoyBefore, "the exported vault must stay untouched");
 });
 
 test("the default target is the working directory", (t) => {

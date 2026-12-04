@@ -70,10 +70,13 @@ const suites = DATE_SENSITIVE_SUITES.map((file) => {
   return absolute;
 });
 
-// Inherit PATH, credentials and CI flags from the caller, but force the host calendar and drop a
-// caller's test-clock override: this lane must exercise the live day boundary, not a frozen one.
+// Inherit PATH, credentials and CI flags from the caller, but force the host calendar and drop the
+// caller's overrides: this lane must exercise the live day boundary, not a frozen one, and its
+// fixture-based suites must never be retargeted at the owner's real vault (the CLI resolves
+// LOEY_SPACE_DIR before the working directory).
 const env = { ...process.env, TZ: 'UTC' };
 delete env.LOEY_TEST_NOW;
+delete env.LOEY_SPACE_DIR;
 
 const probe = spawnSync(
   process.execPath,

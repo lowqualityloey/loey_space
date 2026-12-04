@@ -53,7 +53,11 @@ function writeDaily(root, day) {
 }
 
 function run(args, cwd = REPO_ROOT) {
-  return spawnSync(process.execPath, [BUNDLE, ...args], { cwd, encoding: "utf8" });
+  // An exported LOEY_SPACE_DIR outranks the working directory inside the CLI; drop it so this
+  // suite's fixture vault is always the target.
+  const env = { ...process.env };
+  delete env.LOEY_SPACE_DIR;
+  return spawnSync(process.execPath, [BUNDLE, ...args], { cwd, env, encoding: "utf8" });
 }
 
 test("done --date files the milestone in the named day, not today", (t) => {
