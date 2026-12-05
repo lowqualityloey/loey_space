@@ -161,10 +161,14 @@ function ensureLogArea(lines, area) {
   }
   return insertHeading(lines, parent.end, heading);
 }
+var AGENT_TABLE_HEADER = ["| Time | Scope | Milestone |", "| :--- | :--- | :--- |"];
 function agentCalloutLabel(count) {
   return `> [!NOTE]- \u{1F916} Show entries (${count})`;
 }
 var AGENT_CALLOUT = /^> \[!NOTE\]-\s*🤖\s*Show entries/;
+function quoted(line) {
+  return `> ${line}`;
+}
 function tableCellsOf(line) {
   const match = line.trim().match(/^(?:>\s*)?\|(.*)\|\s*$/);
   if (!match)
@@ -191,6 +195,9 @@ function tableCellsOf(line) {
 }
 function unescapeCell(cell) {
   return cell.replace(/\\\|/g, "|").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+}
+function escapeCell(text) {
+  return text.replace(/&/g, "&amp;").replace(/\|/g, "\\|").replace(/<(?!br\s*\/?>)(?=[a-zA-Z/])/gi, "&lt;").replace(/\r?\n/g, " ").trim();
 }
 function isAgentHeader(cells) {
   return cells.length >= 3 && cells[0].toLowerCase() === "time" && cells[1].toLowerCase() === "scope";
@@ -288,6 +295,45 @@ function sortAgentAreaTable(lines) {
   }
   sortAgentTable(lines, header, limit);
 }
+function appendAgentRows(lines, rows, preferredAt = -1) {
+  ensureLogArea(lines, "agent");
+  let area = logAreaBounds(lines, "agent");
+  let container = findAgentContainer(lines, area);
+  if (container.start === -1) {
+    const anchor = preferredAt > area.start && preferredAt < area.end ? preferredAt : area.start + 1;
+    const block = [agentCalloutLabel(rows.length), ...AGENT_TABLE_HEADER.map(quoted), ...rows.map(quoted)];
+    if (anchor > 0 && lines[anchor - 1].trim() !== "")
+      block.unshift("");
+    lines.splice(anchor, 0, ...block);
+    let after = anchor + block.length;
+    while (after < lines.length && lines[after].trim() === "")
+      after += 1;
+    const blanks = after - (anchor + block.length);
+    if (blanks === 0)
+      lines.splice(after, 0, "");
+    else if (blanks > 1)
+      lines.splice(anchor + block.length, blanks - 1);
+  } else if (container.header === -1) {
+    lines.splice(container.start + 1, 0, ...AGENT_TABLE_HEADER.map(quoted), ...rows.map(quoted));
+  } else {
+    let end = container.end;
+    while (end > container.header + 1 && !readAgentTableRow(lines[end - 1]))
+      end -= 1;
+    const separator = tableCellsOf(lines[container.header + 1] ?? "");
+    const firstData = container.header + (separator && isSeparatorRow(separator) ? 2 : 1);
+    lines.splice(Math.max(end, firstData), 0, ...rows.map(quoted));
+  }
+  area = logAreaBounds(lines, "agent");
+  container = findAgentContainer(lines, area);
+  if (container.start !== -1) {
+    const count = countAgentRows(lines, container);
+    lines[container.start] = agentCalloutLabel(count);
+    if (container.end < area.end && lines[container.end]?.trim() !== "") {
+      lines.splice(container.end, 0, "");
+    }
+  }
+  sortAgentAreaTable(lines);
+}
 function countAgentRows(lines, container) {
   if (container.header === -1)
     return 0;
@@ -297,6 +343,71 @@ function countAgentRows(lines, container) {
       count += 1;
   }
   return count;
+}
+function agentCalloutBlocks(lines, area) {
+  const blocks = [];
+  for (let start = area.start + 1; start < area.end; start += 1) {
+    if (!AGENT_CALLOUT.test(lines[start].trim()))
+      continue;
+    const end = calloutBlockEnd(lines, start, area.end);
+    const rows = [];
+    let tableOnly = true;
+    for (let index = start + 1; index < end; index += 1) {
+      if (lines[index].trim() === "")
+        continue;
+      const cells = tableCellsOf(lines[index]);
+      if (!cells) {
+        tableOnly = false;
+        break;
+      }
+      if (isAgentHeader(cells) || isSeparatorRow(cells))
+        continue;
+      const parsed = readAgentTableRow(lines[index]);
+      if (!parsed) {
+        tableOnly = false;
+        break;
+      }
+      rows.push(`| ${parsed.stamp} | ${parsed.scope} | ${escapeCell(parsed.summary)} |`);
+    }
+    blocks.push({ start, end, rows, tableOnly });
+    start = end - 1;
+  }
+  return blocks;
+}
+function consolidateAgentCallouts(lines) {
+  const area = logAreaBounds(lines, "agent");
+  if (!area)
+    return 0;
+  const blocks = agentCalloutBlocks(lines, area);
+  if (blocks.length < 2)
+    return 0;
+  const removals = [];
+  const added = [];
+  for (const block of blocks.slice(1)) {
+    if (!block.tableOnly)
+      continue;
+    removals.push(block);
+    added.push(...block.rows);
+  }
+  if (removals.length === 0)
+    return 0;
+  for (let index = removals.length - 1; index >= 0; index -= 1) {
+    const removal = removals[index];
+    lines.splice(removal.start, removal.end - removal.start);
+  }
+  if (added.length > 0) {
+    appendAgentRows(lines, added);
+  } else {
+    const current = logAreaBounds(lines, "agent");
+    const container = findAgentContainer(lines, current);
+    if (container.start !== -1) {
+      lines[container.start] = agentCalloutLabel(countAgentRows(lines, container));
+      if (container.end < current.end && lines[container.end]?.trim() !== "") {
+        lines.splice(container.end, 0, "");
+      }
+    }
+  }
+  return added.length;
 }
 function sortTimedEntries(lines, start, end) {
   let fenced = false;
@@ -341,6 +452,9 @@ function sortTimedEntries(lines, start, end) {
 function normalizeDailyLog(content) {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(newline);
+  if (!dailyLogBounds(lines))
+    return content;
+  consolidateAgentCallouts(lines);
   const parent = dailyLogBounds(lines);
   if (!parent)
     return content;

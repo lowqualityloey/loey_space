@@ -419,6 +419,164 @@ test('an exact summary is required: a longer stored entry never suppresses a sho
   assert.equal(again.content, result.content);
 });
 
+function agentArea(content) {
+  const start = content.indexOf('### 🤖 Agent Milestones');
+  assert.ok(start >= 0, 'the fixture must have an agent area');
+  const rest = content.slice(start);
+  const end = rest.indexOf('\n---');
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+test('a second empty Show entries callout is removed instead of surviving beside the primary', () => {
+  const input = [
+    '## 📝 Daily Log',
+    '',
+    '### 🤖 Agent Milestones',
+    '',
+    '> [!NOTE]- 🤖 Show entries (0)',
+    '',
+    '> [!NOTE]- 🤖 Show entries (0)',
+    '',
+    '---',
+    '## Evening',
+    '',
+  ].join('\n');
+
+  const result = insertAgentMilestone(input, { stamp: '10:00', summary: 'first entry' });
+  const agent = agentArea(result.content);
+  assert.equal((agent.match(/^> \[!NOTE\]-\s*🤖/gm) ?? []).length, 1, 'exactly one container survives');
+  assert.match(agent, /^> \[!NOTE\]- 🤖 Show entries \(1\)$/m);
+  assert.match(agent, /\| 10:00&nbsp;AM \|  \| first entry \|/);
+
+  const again = insertAgentMilestone(result.content, { stamp: '10:01', summary: 'first entry' });
+  assert.equal(again.duplicate, true);
+  assert.equal(again.content, result.content, 'the consolidated shape is stable on retry');
+});
+
+test('a full callout plus an empty one keeps every row and recomputes the count', () => {
+  const input = [
+    '## 📝 Daily Log',
+    '',
+    '### 🤖 Agent Milestones',
+    '',
+    '> [!NOTE]- 🤖 Show entries (1)',
+    '> | Time | Scope | Milestone |',
+    '> | :--- | :--- | :--- |',
+    '> | 09:00&nbsp;AM |  | early work |',
+    '',
+    '> [!NOTE]- 🤖 Show entries (0)',
+    '',
+    '---',
+    '## Evening',
+    '',
+  ].join('\n');
+
+  const result = insertAgentMilestone(input, { stamp: '11:00', summary: 'later work' });
+  const agent = agentArea(result.content);
+  assert.equal((agent.match(/^> \[!NOTE\]-\s*🤖/gm) ?? []).length, 1);
+  assert.match(agent, /^> \[!NOTE\]- 🤖 Show entries \(2\)$/m);
+  assert.match(agent, /\| 09:00&nbsp;AM \|  \| early work \|/);
+  assert.match(agent, /\| 11:00&nbsp;AM \|  \| later work \|/);
+  assert.doesNotMatch(agent, /Show entries \(0\)/);
+});
+
+test('two data callouts merge into the primary without losing or reordering rows', () => {
+  const input = [
+    '## 📝 Daily Log',
+    '',
+    '### 🤖 Agent Milestones',
+    '',
+    '> [!NOTE]- 🤖 Show entries (1)',
+    '> | Time | Scope | Milestone |',
+    '> | :--- | :--- | :--- |',
+    '> | 11:00&nbsp;AM |  | late work |',
+    '',
+    '> [!NOTE]- 🤖 Show entries (1)',
+    '> | Time | Scope | Milestone |',
+    '> | :--- | :--- | :--- |',
+    '> | 09:00&nbsp;AM | `loey_space` | early work |',
+    '',
+    '---',
+    '## Evening',
+    '',
+  ].join('\n');
+
+  const result = insertAgentMilestone(input, { stamp: '10:00', summary: 'middle work' });
+  const agent = agentArea(result.content);
+  assert.equal((agent.match(/^> \[!NOTE\]-\s*🤖/gm) ?? []).length, 1, 'the second container is gone');
+  assert.equal((agent.match(/^> \| :--- \| :--- \| :--- \|$/gm) ?? []).length, 1, 'one separator survives');
+  assert.match(agent, /^> \[!NOTE\]- 🤖 Show entries \(3\)$/m, 'the count includes every merged row');
+  const rows = agent.split('\n').filter(line => /^> \| \d{2}:\d{2}/.test(line));
+  assert.deepEqual(
+    rows.map(row => row.split('|')[1].trim()),
+    ['09:00&nbsp;AM', '10:00&nbsp;AM', '11:00&nbsp;AM'],
+    'all three rows are present in chronological order',
+  );
+  assert.match(agent, /\| 09:00&nbsp;AM \| `loey_space` \| early work \|/);
+  assert.match(agent, /\| 10:00&nbsp;AM \|  \| middle work \|/);
+  assert.match(agent, /\| 11:00&nbsp;AM \|  \| late work \|/);
+
+  const normalized = normalizeDailyLog(result.content);
+  assert.equal(normalized, result.content, 'normalising the merged shape changes nothing');
+});
+
+test('a duplicate callout with prose is preserved byte-for-byte and never claimed as merged', () => {
+  const second = [
+    '> [!NOTE]- 🤖 Show entries (1)',
+    '> This block was annotated by hand.',
+    '> | Time | Scope | Milestone |',
+    '> | :--- | :--- | :--- |',
+    '> | 10:00&nbsp;AM |  | hand-kept row |',
+  ].join('\n');
+  const input = [
+    '## 📝 Daily Log',
+    '',
+    '### 🤖 Agent Milestones',
+    '',
+    '> [!NOTE]- 🤖 Show entries (1)',
+    '> | Time | Scope | Milestone |',
+    '> | :--- | :--- | :--- |',
+    '> | 09:00&nbsp;AM |  | primary row |',
+    '',
+    second,
+    '',
+    '---',
+    '## Evening',
+    '',
+  ].join('\n');
+
+  const result = insertAgentMilestone(input, { stamp: '11:00', summary: 'new row' });
+  assert.ok(result.content.includes(second), 'the prose-bearing callout must be byte-identical');
+  const agent = agentArea(result.content);
+  assert.equal((agent.match(/^> \[!NOTE\]-\s*🤖/gm) ?? []).length, 2, 'the annotated block is left alone');
+  assert.match(agent, /\| 09:00&nbsp;AM \|  \| primary row \|/);
+  assert.match(agent, /\| 11:00&nbsp;AM \|  \| new row \|/);
+  assert.match(agent, /\| 10:00&nbsp;AM \|  \| hand-kept row \|/);
+  assert.match(agent, /This block was annotated by hand\./);
+});
+
+test('migration consolidates duplicate Show entries callouts to one container', () => {
+  const input = [
+    '## 📝 Daily Log',
+    '',
+    '### 🤖 Agent Milestones',
+    '',
+    '> [!NOTE]- 🤖 Show entries (0)',
+    '',
+    '> [!NOTE]- 🤖 Show entries (0)',
+    '',
+    '---',
+    '## Evening',
+    '',
+  ].join('\n');
+
+  const result = migrateAgentMilestones(input);
+  const agent = agentArea(result.content);
+  assert.equal((agent.match(/^> \[!NOTE\]-\s*🤖/gm) ?? []).length, 1);
+  assert.match(agent, /Show entries \(0\)/);
+  assert.equal(migrateAgentMilestones(result.content).content, result.content);
+});
+
 /** Small deterministic PRNG: property cases stay reproducible without adding a dependency. */
 function mulberry32(seed) {
   let state = seed >>> 0;

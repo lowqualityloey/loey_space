@@ -592,7 +592,82 @@ function countAgentRows(lines: string[], container: AgentContainer): number {
  * This is representation migration only. It never decides authorship: everything here is already
  * inside `### 🤖 Agent Milestones`, which is the provenance signal.
  */
+/** One current `🤖 Show entries` block, with the table rows it contributes. */
+interface AgentCalloutBlock {
+  start: number;
+  end: number;
+  rows: string[];
+  tableOnly: boolean;
+}
+
+/**
+ * Read every current agent callout in file order. A block is table-only when every nonblank
+ * line after its toggle is a table header, separator or data row; one prose line makes it
+ * ineligible for merging, so the writer never has to guess what the prose meant.
+ */
+function agentCalloutBlocks(lines: string[], area: LogBounds): AgentCalloutBlock[] {
+  const blocks: AgentCalloutBlock[] = [];
+  for (let start = area.start + 1; start < area.end; start += 1) {
+    if (!AGENT_CALLOUT.test(lines[start].trim())) continue;
+    const end = calloutBlockEnd(lines, start, area.end);
+    const rows: string[] = [];
+    let tableOnly = true;
+    for (let index = start + 1; index < end; index += 1) {
+      if (lines[index].trim() === '') continue;
+      const cells = tableCellsOf(lines[index]);
+      if (!cells) { tableOnly = false; break; }
+      if (isAgentHeader(cells) || isSeparatorRow(cells)) continue;
+      const parsed = readAgentTableRow(lines[index]);
+      if (!parsed) { tableOnly = false; break; }
+      rows.push(`| ${parsed.stamp} | ${parsed.scope} | ${escapeCell(parsed.summary)} |`);
+    }
+    blocks.push({ start, end, rows, tableOnly });
+    start = end - 1;
+  }
+  return blocks;
+}
+
+/**
+ * Fold table-only duplicate `Show entries` callouts into the first one. The primary keeps its
+ * position and identity; a block containing prose is left byte-for-byte alone. Removing the
+ * duplicate before legacy conversion is what stops its quoted table being mistaken for an old
+ * plain table and its toggle being stranded.
+ */
+function consolidateAgentCallouts(lines: string[]): number {
+  const area = logAreaBounds(lines, 'agent');
+  if (!area) return 0;
+  const blocks = agentCalloutBlocks(lines, area);
+  if (blocks.length < 2) return 0;
+
+  const removals: AgentCalloutBlock[] = [];
+  const added: string[] = [];
+  for (const block of blocks.slice(1)) {
+    if (!block.tableOnly) continue;
+    removals.push(block);
+    added.push(...block.rows);
+  }
+  if (removals.length === 0) return 0;
+
+  for (let index = removals.length - 1; index >= 0; index -= 1) {
+    const removal = removals[index];
+    lines.splice(removal.start, removal.end - removal.start);
+  }
+  if (added.length > 0) {
+    appendAgentRows(lines, added);
+  } else {
+    const current = logAreaBounds(lines, 'agent')!;
+    const container = findAgentContainer(lines, current);
+    if (container.start !== -1) {
+      lines[container.start] = agentCalloutLabel(countAgentRows(lines, container));
+      if (container.end < current.end && lines[container.end]?.trim() !== '') {
+        lines.splice(container.end, 0, '');
+      }
+    }
+  }
+  return added.length;
+}
 function convertAgentArea(lines: string[]): number {
+  consolidateAgentCallouts(lines);
   const bounds = logAreaBounds(lines, 'agent');
   if (!bounds) return 0;
 
@@ -600,13 +675,13 @@ function convertAgentArea(lines: string[]): number {
   const added: string[] = [];
   let anchor = -1;
 
-  // Whatever the one container already holds is current format. Skipping it is what keeps a second
-  // write from re-reading the container as a previous plain table, which would duplicate its rows.
-  const container = findAgentContainer(lines, bounds);
-
   for (let index = bounds.start + 1; index < bounds.end; ) {
-    if (container.start !== -1 && index >= container.start && index < container.end) {
-      index = container.end;
+    // Every current container is already the destination shape. The primary is skipped here;
+    // table-only duplicates were removed above, and a prose-bearing duplicate is deliberately
+    // left untouched. Skipping the whole block keeps its quoted table from being re-read as a
+    // previous plain table and its toggle from being stranded.
+    if (AGENT_CALLOUT.test(lines[index].trim())) {
+      index = calloutBlockEnd(lines, index, bounds.end);
       continue;
     }
     const trimmed = lines[index].trim();
@@ -745,6 +820,10 @@ function sortTimedEntries(lines: string[], start: number, end: number): void {
 export function normalizeDailyLog(content: string): string {
   const newline = content.includes('\r\n') ? '\r\n' : '\n';
   const lines = content.split(newline);
+  if (!dailyLogBounds(lines)) return content;
+  // Duplicate containers are a representation defect, so every write path that normalises the
+  // note folds table-only duplicates before sorting; a prose-bearing block stays untouched.
+  consolidateAgentCallouts(lines);
   const parent = dailyLogBounds(lines);
   if (!parent) return content;
 

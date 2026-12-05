@@ -486,17 +486,82 @@ function countAgentRows(lines, container) {
   }
   return count;
 }
+function agentCalloutBlocks(lines, area) {
+  const blocks = [];
+  for (let start = area.start + 1; start < area.end; start += 1) {
+    if (!AGENT_CALLOUT.test(lines[start].trim()))
+      continue;
+    const end = calloutBlockEnd(lines, start, area.end);
+    const rows = [];
+    let tableOnly = true;
+    for (let index = start + 1; index < end; index += 1) {
+      if (lines[index].trim() === "")
+        continue;
+      const cells = tableCellsOf(lines[index]);
+      if (!cells) {
+        tableOnly = false;
+        break;
+      }
+      if (isAgentHeader(cells) || isSeparatorRow(cells))
+        continue;
+      const parsed = readAgentTableRow(lines[index]);
+      if (!parsed) {
+        tableOnly = false;
+        break;
+      }
+      rows.push(`| ${parsed.stamp} | ${parsed.scope} | ${escapeCell(parsed.summary)} |`);
+    }
+    blocks.push({ start, end, rows, tableOnly });
+    start = end - 1;
+  }
+  return blocks;
+}
+function consolidateAgentCallouts(lines) {
+  const area = logAreaBounds(lines, "agent");
+  if (!area)
+    return 0;
+  const blocks = agentCalloutBlocks(lines, area);
+  if (blocks.length < 2)
+    return 0;
+  const removals = [];
+  const added = [];
+  for (const block of blocks.slice(1)) {
+    if (!block.tableOnly)
+      continue;
+    removals.push(block);
+    added.push(...block.rows);
+  }
+  if (removals.length === 0)
+    return 0;
+  for (let index = removals.length - 1; index >= 0; index -= 1) {
+    const removal = removals[index];
+    lines.splice(removal.start, removal.end - removal.start);
+  }
+  if (added.length > 0) {
+    appendAgentRows(lines, added);
+  } else {
+    const current = logAreaBounds(lines, "agent");
+    const container = findAgentContainer(lines, current);
+    if (container.start !== -1) {
+      lines[container.start] = agentCalloutLabel(countAgentRows(lines, container));
+      if (container.end < current.end && lines[container.end]?.trim() !== "") {
+        lines.splice(container.end, 0, "");
+      }
+    }
+  }
+  return added.length;
+}
 function convertAgentArea(lines) {
+  consolidateAgentCallouts(lines);
   const bounds = logAreaBounds(lines, "agent");
   if (!bounds)
     return 0;
   const removals = [];
   const added = [];
   let anchor = -1;
-  const container = findAgentContainer(lines, bounds);
   for (let index = bounds.start + 1; index < bounds.end; ) {
-    if (container.start !== -1 && index >= container.start && index < container.end) {
-      index = container.end;
+    if (AGENT_CALLOUT.test(lines[index].trim())) {
+      index = calloutBlockEnd(lines, index, bounds.end);
       continue;
     }
     const trimmed = lines[index].trim();
@@ -612,6 +677,9 @@ function sortTimedEntries(lines, start, end) {
 function normalizeDailyLog(content) {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(newline);
+  if (!dailyLogBounds(lines))
+    return content;
+  consolidateAgentCallouts(lines);
   const parent = dailyLogBounds(lines);
   if (!parent)
     return content;
