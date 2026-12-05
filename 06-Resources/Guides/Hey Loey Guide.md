@@ -31,7 +31,7 @@ When working inside an AI coding assistant (such as Google Antigravity, Claude C
 | `heyloey handoff` | Session handoff | Updates `handoff.md` with in-flight objectives and immediate next moves for your next session. |
 | `heyloey sweep` | Inbox triage | Inspects `quick-capture-dump.md`, adds category tags, and runs the triage sweep script. |
 | `heyloey plan <name>` | Project planning | Creates a project folder in `02-Projects/<name>/`, scaffolds `<name>.md` and a companion visual Kanban board with backlog shielding. |
-| `heyloey dream` | Nightly dream loop | The only CLI verb here: prunes `handoff.md` overflow past 10 items into `07-Reviews/`, carries up to 3 unfinished tasks into today's **existing** note, and prints the `memory.md` budget. It does not read daily notes or write concepts. |
+| `heyloey dream` | Nightly dream loop *(canonical external CLI)* | The `dream` verb belongs to the canonical external CLI, not the vault-local bundle: it prunes `handoff.md` overflow past 10 items into `07-Reviews/`, carries up to 3 unfinished tasks into today's **existing** note, and prints the `memory.md` budget. It does not read daily notes or write concepts. |
 | `heyloey distill` | Knowledge distillation *(agent protocol, not a CLI verb)* | Run on request: reviews recent daily notes, proposes evergreen concepts for `08-Concepts/`, and checks memory capacity. `heyloey distill` itself falls through to the usage block. |
 | `heyloey weekly` | Weekly review | Aggregates seven-day habit trends and project progress into `07-Reviews/YYYY-[W]WW.md`. |
 | `heyloey health` | Vault hygiene | Validates frontmatter taxonomy, checks for broken wikilinks, runs anti-rot checks, and confirms no secrets exist in tracked files. |
@@ -86,6 +86,8 @@ Run it from the vault root and the path is implicit. Output names the target rel
 | `npm run heyloey -- personal "<entry>"` | Writes | Records your own entry under `### 🧍 Personal Log`. `handoff.md` is never touched. |
 | `npm run heyloey -- migrate-log [--date <day>]` | Writes | One note (today unless `--date` names another) gains its labelled areas: entries whose summary has the automated outcome shape move to `### 🤖 Agent Milestones`, everything else stays exactly where it is. `--dry-run` prints the plan and writes nothing. |
 | `npm run heyloey -- learn "<Title>" "<Pattern>"` | Writes | Indexes a reusable pattern in `03-Dev/` and links it to the existing Dev hub (`[[_Dev MOC]]`); no link is written when the hub is absent. A colliding title merges into a marked, reviewable region; hand-written content is never overwritten, and the hub link is never duplicated. |
+
+The vault-local bundle has no `dream` subcommand. The nightly `dream` loop belongs to the canonical external CLI; every command in the table above runs from the repository bundle.
 
 Every writing command supports `--dry-run`, which prints the target paths and the exact lines it would write and writes nothing:
 

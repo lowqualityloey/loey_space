@@ -28,7 +28,26 @@ const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(TEST_DIR, "..", "..", "..");
 const BUNDLE = path.join(REPO_ROOT, "06-Resources/scripts/heyloey.js");
 const SOURCE = path.join(REPO_ROOT, "06-Resources/scripts/src/heyloey.ts");
+const GUIDE = path.join(REPO_ROOT, "06-Resources/Guides/Hey Loey Guide.md");
 const SCAFFOLD = path.join(REPO_ROOT, "06-Resources/scaffold");
+
+/** The verbs the repository bundle actually ships, read from its single command registry. */
+function shippedCommands() {
+  const source = fs.readFileSync(SOURCE, "utf8");
+  const match = source.match(/const COMMANDS = \[([^\]]*)\] as const;/);
+  assert.ok(match, "heyloey.ts must declare the COMMANDS registry");
+  return [...match[1].matchAll(/'([^']+)'/g)].map((entry) => entry[1]);
+}
+
+/** The commands the guide presents as running from the repository bundle. */
+function documentedVaultCommands() {
+  const guide = fs.readFileSync(GUIDE, "utf8");
+  const start = guide.indexOf("### Commands");
+  assert.ok(start >= 0, "Hey Loey Guide must have a Commands section");
+  const end = guide.indexOf("\n### ", start + 4);
+  const section = guide.slice(start, end === -1 ? undefined : end);
+  return [...section.matchAll(/^\| `npm run heyloey -- ([a-z][a-z-]*)/gm)].map((entry) => entry[1]);
+}
 
 function dailyRel(date = aucklandToday()) {
   return path.join("01-Daily", date.slice(0, 7), `${date}.md`);
@@ -118,12 +137,13 @@ function makeFullVault(t) {
   return root;
 }
 
-function run(args, cwd = REPO_ROOT) {
+function run(args, cwd = REPO_ROOT, onSpawn = null) {
   // The CLI prefers LOEY_SPACE_DIR over the working directory, so an exported value in the
   // caller's shell would silently retarget these fixtures at the owner's real vault. Scrub it
-  // here; the regression test below pins the same guard.
+  // here; the regression test below pins the same guard and inspects the spawned env.
   const env = { ...process.env };
   delete env.LOEY_SPACE_DIR;
+  if (onSpawn) onSpawn(env);
   return spawnSync(process.execPath, [BUNDLE, ...args], { cwd, env, encoding: "utf8" });
 }
 
@@ -196,7 +216,7 @@ test("--root targets that directory, independently of the working directory", (t
   assert.deepEqual(fs.readdirSync(elsewhere), [], "the target is the named vault, never the cwd");
 });
 
-test("an exported LOEY_SPACE_DIR cannot retarget a fixture-based command", (t) => {
+test("the CLI test helper removes an exported LOEY_SPACE_DIR before spawning", (t) => {
   const target = makeFullVault(t);
   const decoy = makeFullVault(t);
   const decoyBefore = snapshot(decoy);
@@ -211,7 +231,17 @@ test("an exported LOEY_SPACE_DIR cannot retarget a fixture-based command", (t) =
     else process.env.LOEY_SPACE_DIR = previous;
   });
 
-  const result = run(["done", "Ship the parser fix", "--dry-run"], target);
+  let spawnedEnv;
+  const result = run(["done", "Ship the parser fix", "--dry-run"], target, (env) => {
+    spawnedEnv = env;
+  });
+
+  assert.ok(spawnedEnv, "the spawn observer must run before the CLI starts");
+  assert.equal(
+    spawnedEnv.LOEY_SPACE_DIR,
+    undefined,
+    "the helper must delete the caller's exported LOEY_SPACE_DIR before spawning"
+  );
 
   assert.equal(result.status, 0, `expected exit 0: ${result.stderr}`);
   assert.match(
@@ -220,6 +250,41 @@ test("an exported LOEY_SPACE_DIR cannot retarget a fixture-based command", (t) =
     `the cwd fixture must stay the target, not the exported vault:\n${result.stdout}`
   );
   assert.deepEqual(snapshot(decoy), decoyBefore, "the exported vault must stay untouched");
+});
+
+test("the guide's vault-local command table matches the shipped COMMANDS", () => {
+  const shipped = new Set(shippedCommands());
+  const documented = documentedVaultCommands();
+
+  assert.ok(
+    documented.length >= 4,
+    `the guide must document the commands the bundle ships; found ${documented.join(", ")}`
+  );
+  for (const command of documented) {
+    assert.ok(
+      shipped.has(command),
+      `the guide documents \`${command}\` as vault-local, but COMMANDS does not include it`
+    );
+  }
+});
+
+test("dream is attributed to the canonical external CLI, not the vault-local bundle", () => {
+  assert.ok(!shippedCommands().includes("dream"), "the repository bundle must not claim dream");
+  assert.ok(
+    !documentedVaultCommands().includes("dream"),
+    "the vault-local command table must not list dream"
+  );
+
+  const guide = fs.readFileSync(GUIDE, "utf8");
+  const row = guide.split("\n").find((line) => line.startsWith("| `heyloey dream`"));
+  assert.ok(row, "the guide must still document the dream loop");
+  assert.match(row, /canonical external CLI/i);
+  assert.match(row, /not the vault-local bundle/i);
+
+  const agents = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  assert.match(agents, /external CLI's `dream`/, "AGENTS.md must attribute dream to the external CLI");
+  const bytes = Buffer.byteLength(agents);
+  assert.ok(bytes <= 24000, `AGENTS.md must stay at or below 24,000 bytes; found ${bytes}`);
 });
 
 test("the default target is the working directory", (t) => {
