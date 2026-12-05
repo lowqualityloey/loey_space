@@ -10,7 +10,8 @@ import {
   extractLocalKanbanTasks,
   createBranchSlug,
   formatCardWithIssue,
-  moveCardToInProgress
+  moveCardToInProgress,
+  selectPriorityLabel
 } from './lib/github';
 
 function isTFile(file: any): file is TFile {
@@ -32,6 +33,28 @@ function resolveVaultPath(): string {
     current = parent;
   }
   return process.cwd();
+}
+
+/**
+ * Read the repository's label names for best-effort priority mapping.
+ * Missing gh, an unauthenticated session, a timeout or malformed JSON all
+ * degrade to "no labels", never to a failed issue creation.
+ */
+function readRepoLabels(owner: string, repo: string): string[] {
+  try {
+    const output = execFileSync(
+      'gh',
+      ['label', 'list', '--repo', `${owner}/${repo}`, '--json', 'name'],
+      { encoding: 'utf8', timeout: 5000 }
+    );
+    const parsed = JSON.parse(output);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((entry) => (typeof entry === 'string' ? entry : entry?.name))
+      .filter((name): name is string => typeof name === 'string' && name.length > 0);
+  } catch {
+    return [];
+  }
 }
 
 async function startTaskAction(params?: QuickAddParams): Promise<void> {
@@ -90,8 +113,10 @@ async function startTaskAction(params?: QuickAddParams): Promise<void> {
 
   if (Notice) new Notice(`🚀 Creating GitHub Issue in ${owner}/${repo}...`, 4000);
 
-  const { cleanText, priority } = parsePriorityTag(selectedTask.title);
-  const priorityLabel = priority ? `--label "${priority}"` : '';
+  const { cleanText, priority: parsedPriority } = parsePriorityTag(selectedTask.title);
+  const priority = selectedTask.priority || parsedPriority;
+  const repoLabels = priority ? readRepoLabels(owner, repo) : [];
+  const issueLabel = priority ? selectPriorityLabel(repoLabels, priority) : null;
 
   let issueUrl = '';
   let issueNumber = 0;
@@ -107,8 +132,8 @@ async function startTaskAction(params?: QuickAddParams): Promise<void> {
       '--body',
       `Created from Obsidian Kanban note [[${activeFile.basename}]].`
     ];
-    if (priority) {
-      createArgs.push('--label', priority);
+    if (issueLabel) {
+      createArgs.push('--label', issueLabel);
     }
     issueUrl = execFileSync('gh', createArgs, { encoding: 'utf8', timeout: 15000 }).trim();
 

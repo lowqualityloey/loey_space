@@ -173,6 +173,29 @@ export function formatCardWithIssue(
   return `- [/] [#${issueNumber}](${issueUrl}) ${cleanTitle}${prioritySuffix}`;
 }
 
+/**
+ * Pick a repository label for a parsed priority. An exact Pn label is the
+ * canonical match; otherwise accept the triage labels used by the shelf repo.
+ * This is best-effort: a null result means "create the issue without a label",
+ * never "fail the operation".
+ */
+export function selectPriorityLabel(
+  labels: readonly string[],
+  priority: string
+): string | null {
+  const normalized = priority.trim().toUpperCase();
+  if (!/^P[0-3]$/.test(normalized)) return null;
+
+  if (labels.includes(normalized)) return normalized;
+
+  const fallback = normalized === 'P0' || normalized === 'P1'
+    ? 'priority: high'
+    : normalized === 'P2'
+      ? 'priority: medium'
+      : 'priority: low';
+  return labels.includes(fallback) ? fallback : null;
+}
+
 function normalizeCardTitle(raw: string): string {
   const withoutCompletion = raw.replace(/✅\s*\d{4}-\d{2}-\d{2}/g, '').trim();
   const { cleanText } = parsePriorityTag(withoutCompletion);

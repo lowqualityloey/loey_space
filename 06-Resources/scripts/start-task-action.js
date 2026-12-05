@@ -130,6 +130,15 @@ function formatCardWithIssue(issueNumber, issueUrl, title, priority) {
   const cleanTitle = title.replace(/#priority\/[^\s]+/gi, "").trim();
   return `- [/] [#${issueNumber}](${issueUrl}) ${cleanTitle}${prioritySuffix}`;
 }
+function selectPriorityLabel(labels, priority) {
+  const normalized = priority.trim().toUpperCase();
+  if (!/^P[0-3]$/.test(normalized))
+    return null;
+  if (labels.includes(normalized))
+    return normalized;
+  const fallback = normalized === "P0" || normalized === "P1" ? "priority: high" : normalized === "P2" ? "priority: medium" : "priority: low";
+  return labels.includes(fallback) ? fallback : null;
+}
 function normalizeCardTitle(raw) {
   const withoutCompletion = raw.replace(/✅\s*\d{4}-\d{2}-\d{2}/g, "").trim();
   const { cleanText } = parsePriorityTag(withoutCompletion);
@@ -215,6 +224,21 @@ function resolveVaultPath() {
   }
   return process.cwd();
 }
+function readRepoLabels(owner, repo) {
+  try {
+    const output = (0, import_child_process.execFileSync)(
+      "gh",
+      ["label", "list", "--repo", `${owner}/${repo}`, "--json", "name"],
+      { encoding: "utf8", timeout: 5e3 }
+    );
+    const parsed = JSON.parse(output);
+    if (!Array.isArray(parsed))
+      return [];
+    return parsed.map((entry) => typeof entry === "string" ? entry : entry?.name).filter((name) => typeof name === "string" && name.length > 0);
+  } catch {
+    return [];
+  }
+}
 async function startTaskAction(params) {
   const app = params?.app || (typeof window !== "undefined" ? window.app : globalThis.app);
   const Notice = typeof window !== "undefined" ? window.Notice : globalThis.Notice;
@@ -260,8 +284,10 @@ async function startTaskAction(params) {
     return;
   if (Notice)
     new Notice(`\u{1F680} Creating GitHub Issue in ${owner}/${repo}...`, 4e3);
-  const { cleanText, priority } = parsePriorityTag(selectedTask.title);
-  const priorityLabel = priority ? `--label "${priority}"` : "";
+  const { cleanText, priority: parsedPriority } = parsePriorityTag(selectedTask.title);
+  const priority = selectedTask.priority || parsedPriority;
+  const repoLabels = priority ? readRepoLabels(owner, repo) : [];
+  const issueLabel = priority ? selectPriorityLabel(repoLabels, priority) : null;
   let issueUrl = "";
   let issueNumber = 0;
   try {
@@ -275,8 +301,8 @@ async function startTaskAction(params) {
       "--body",
       `Created from Obsidian Kanban note [[${activeFile.basename}]].`
     ];
-    if (priority) {
-      createArgs.push("--label", priority);
+    if (issueLabel) {
+      createArgs.push("--label", issueLabel);
     }
     issueUrl = (0, import_child_process.execFileSync)("gh", createArgs, { encoding: "utf8", timeout: 15e3 }).trim();
     const match = issueUrl.match(/\/issues\/(\d+)/);
