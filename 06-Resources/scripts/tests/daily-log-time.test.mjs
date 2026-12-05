@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aucklandDate,
+  aucklandMonth,
   aucklandStamp,
   displayLogTime,
   insertAgentMilestone,
@@ -17,6 +18,13 @@ test('Auckland calendar is independent of host timezone and crosses UTC midnight
   assert.equal(displayLogTime('12:00'), '12:00 PM');
   assert.equal(displayLogTime('23:59'), '11:59 PM');
   assert.equal(displayLogTime('25:99'), '25:99');
+});
+
+test('aucklandMonth names the Auckland calendar month at the UTC boundary', () => {
+  assert.equal(aucklandMonth(new Date('2026-11-30T13:00:00Z')), '2026-12');
+  assert.equal(aucklandMonth(new Date('2026-11-30T10:59:59Z')), '2026-11');
+  assert.equal(aucklandMonth(new Date('2026-12-31T10:59:59Z')), '2026-12');
+  assert.equal(aucklandMonth(new Date('2026-12-31T11:00:00Z')), '2027-01');
 });
 
 test('mixed daily bullets and table rows sort stably, preserving text and surrounding sections', () => {

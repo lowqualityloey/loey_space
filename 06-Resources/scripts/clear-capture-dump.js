@@ -1,3 +1,33 @@
+// 06-Resources/scripts/src/lib/daily-log-time.ts
+var LOG_AREA_HEADINGS = {
+  personal: "### \u{1F9CD} Personal Log",
+  agent: "### \u{1F916} Agent Milestones",
+  github: "### \u{1F419} GitHub Activity"
+};
+var LOG_AREA_ORDER = ["personal", "agent", "github"];
+var LOG_AREA_BY_HEADING = new Map(
+  LOG_AREA_ORDER.map((area) => [LOG_AREA_HEADINGS[area], area])
+);
+function aucklandDate(date = /* @__PURE__ */ new Date()) {
+  return aucklandStamp(date).date;
+}
+function aucklandMonth(date = /* @__PURE__ */ new Date()) {
+  return aucklandDate(date).slice(0, 7);
+}
+function aucklandStamp(date = /* @__PURE__ */ new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Pacific/Auckland",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const part = (name) => parts.find((value) => value.type === name).value;
+  return { date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
+}
+
 // 06-Resources/scripts/src/clear-capture-dump.ts
 function isTFile(file) {
   return Boolean(file && typeof file === "object" && "extension" in file && "path" in file);
@@ -272,7 +302,7 @@ module.exports = async function clearCaptureDump(params) {
         return;
       }
       const now = /* @__PURE__ */ new Date();
-      const yearMonth = now.toISOString().slice(0, 7);
+      const yearMonth = aucklandMonth(now);
       const archiveFolderPath = "00-Inbox/Archives";
       const archiveFilePath = `${archiveFolderPath}/Quick Capture Archive ${yearMonth}.md`;
       const archiveFolder = app.vault.getAbstractFileByPath(archiveFolderPath);

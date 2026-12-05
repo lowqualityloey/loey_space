@@ -80,6 +80,11 @@ export function aucklandDate(date = new Date()): string {
   return aucklandStamp(date).date;
 }
 
+/** The Pacific/Auckland calendar month (`YYYY-MM`) for an instant. */
+export function aucklandMonth(date = new Date()): string {
+  return aucklandDate(date).slice(0, 7);
+}
+
 export function aucklandStamp(date = new Date()): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit',

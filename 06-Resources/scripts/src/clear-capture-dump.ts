@@ -8,6 +8,7 @@
 
 import type { App, TFile } from 'obsidian';
 import type { QuickAddParams } from './types';
+import { aucklandMonth } from './lib/daily-log-time';
 
 function isTFile(file: any): file is TFile {
   return Boolean(file && typeof file === 'object' && 'extension' in file && 'path' in file);
@@ -329,9 +330,11 @@ export = async function clearCaptureDump(params?: QuickAddParams): Promise<void>
         return;
       }
 
-      // Determine current month for archive
+      // Determine current month for archive. Use the owner's Auckland calendar,
+      // not UTC: an archive created at 01:30 NZDT on the 1st belongs to the new
+      // month even though UTC is still on the previous one.
       const now = new Date();
-      const yearMonth = now.toISOString().slice(0, 7); // YYYY-MM
+      const yearMonth = aucklandMonth(now); // YYYY-MM
       const archiveFolderPath = '00-Inbox/Archives';
       const archiveFilePath = `${archiveFolderPath}/Quick Capture Archive ${yearMonth}.md`;
 
