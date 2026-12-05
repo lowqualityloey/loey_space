@@ -159,8 +159,14 @@ if (prevFile) {
       }
 
       // Only real tasks are forwarded; the empty "- [ ]" placeholder is left alone.
+      // A block ID belongs to the live copy: the copy above keeps it, and the
+      // forwarded record drops it so the ID resolves in exactly one note. This
+      // also means a second carry cannot re-adopt the old note's line.
       if (inForwardSection && /^\s*-\s*\[([ /])\]\s+\S/.test(line)) {
-        updatedLines.push(line.replace(/^(\s*-\s*)\[([ /])\]/, "$1[>]"));
+        const forwarded = line
+          .replace(/^(\s*-\s*)\[([ /])\]/, "$1[>]")
+          .replace(/\s+\^[A-Za-z0-9-]+\s*$/, "");
+        updatedLines.push(forwarded);
         didForward = true;
         continue;
       }

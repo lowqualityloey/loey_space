@@ -173,6 +173,32 @@ test("carry-forward: a task keeps its trailing ^id when carried to today", async
   );
 });
 
+test("carry-forward: a block ID moves to the live copy and leaves the forwarded line", async () => {
+  const note = `---
+type: daily
+---
+
+### ✅ Tasks
+- [/] Ship the release ^WZTgHn
+- [ ] Plain task
+`;
+  const { carried, prevAfter } = await runCarry(note);
+  const today = carried.join("\n");
+
+  assert.match(today, /- \[ \] Ship the release \^WZTgHn$/m,
+    "the live copy is the one that keeps the block ID");
+  assert.match(prevAfter, /- \[>\] Ship the release$/m,
+    "the previous note records the task as forwarded without the ID");
+  assert.doesNotMatch(prevAfter, /\^WZTgHn/,
+    "the forwarded line must not keep a second copy of the ID");
+  assert.match(prevAfter, /- \[>\] Plain task$/m,
+    "an id-less task is still forwarded normally");
+
+  const occurrences = (today + "\n" + prevAfter).match(/\^WZTgHn/g) ?? [];
+  assert.deepEqual(occurrences, ["^WZTgHn"],
+    `the block ID must appear exactly once across both notes, got ${JSON.stringify(occurrences)}`);
+});
+
 test("carry-forward: a fenced example is neither carried nor marked forwarded", async () => {
   const note = [
     "---",
