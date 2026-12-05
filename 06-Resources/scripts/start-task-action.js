@@ -130,43 +130,68 @@ function formatCardWithIssue(issueNumber, issueUrl, title, priority) {
   const cleanTitle = title.replace(/#priority\/[^\s]+/gi, "").trim();
   return `- [/] [#${issueNumber}](${issueUrl}) ${cleanTitle}${prioritySuffix}`;
 }
-function moveCardToInProgress(content, targetTaskTitle, updatedCardText) {
+function normalizeCardTitle(raw) {
+  const withoutCompletion = raw.replace(/✅\s*\d{4}-\d{2}-\d{2}/g, "").trim();
+  const { cleanText } = parsePriorityTag(withoutCompletion);
+  return stripIssueBadge(cleanText).replace(/\s+/g, " ").trim().toLowerCase();
+}
+function isCardLine(line) {
+  return /^-\s*\[[ xX/>\-?*!]\]\s+/.test(line);
+}
+function isCardChildLine(line) {
+  return line.trim() !== "" && (/^[ \t]{2,}/.test(line) || /^\s*>\s?/.test(line));
+}
+function moveCardToInProgress(content, targetTaskTitle, updatedCardText, targetSection) {
   const lines = content.split("\n");
-  const cleanTarget = targetTaskTitle.toLowerCase().trim();
-  let removedLine = false;
-  const filteredLines = [];
+  const targetTitle = normalizeCardTitle(targetTaskTitle);
+  const targetLane = targetSection ? normalizeLaneName(targetSection) : "";
+  let currentSection = "";
+  let matchIndex = -1;
+  let childEnd = -1;
+  const childLines = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (/^##\s+/.test(line)) {
+      currentSection = line;
+    }
+    if (!isCardLine(line)) {
+      continue;
+    }
+    if (targetLane && normalizeLaneName(currentSection) !== targetLane) {
+      continue;
+    }
     const taskMatch = line.match(/^-\s*\[[ xX/>\-?*!]\]\s+(.*)$/);
-    if (taskMatch && !removedLine) {
-      const lineClean = taskMatch[1].toLowerCase().trim();
-      if (lineClean.includes(cleanTarget) || cleanTarget.includes(lineClean)) {
-        removedLine = true;
-        while (i + 1 < lines.length && (/^\s{2,}|\t/.test(lines[i + 1]) || /^\s*>\s/.test(lines[i + 1]))) {
-          i++;
-        }
-        continue;
-      }
+    if (!taskMatch || normalizeCardTitle(taskMatch[1]) !== targetTitle) {
+      continue;
     }
-    filteredLines.push(line);
-  }
-  let inProgressIdx = -1;
-  for (let i = 0; i < filteredLines.length; i++) {
-    if (normalizeLaneName(filteredLines[i]) === "in progress") {
-      inProgressIdx = i;
-      break;
+    matchIndex = i;
+    childEnd = i + 1;
+    while (childEnd < lines.length && isCardChildLine(lines[childEnd])) {
+      childLines.push(lines[childEnd]);
+      childEnd++;
     }
+    break;
   }
+  if (matchIndex === -1) {
+    return { content, moved: false };
+  }
+  const remaining = lines.slice(0, matchIndex).concat(lines.slice(childEnd));
+  const inProgressIdx = remaining.findIndex(
+    (line) => /^##\s+/.test(line) && normalizeLaneName(line) === "in progress"
+  );
   if (inProgressIdx !== -1) {
-    filteredLines.splice(inProgressIdx + 1, 0, "", updatedCardText);
-    return filteredLines.join("\n");
+    remaining.splice(inProgressIdx + 1, 0, "", updatedCardText, ...childLines);
+    return { content: remaining.join("\n"), moved: true };
   }
-  return filteredLines.join("\n") + `
-
-## In Progress
-
-${updatedCardText}
-`;
+  const suffix = [
+    "",
+    "## In Progress",
+    "",
+    updatedCardText,
+    ...childLines,
+    ""
+  ].join("\n");
+  return { content: remaining.join("\n") + suffix, moved: true };
 }
 
 // 06-Resources/scripts/src/start-task-action.ts
@@ -271,8 +296,8 @@ async function startTaskAction(params) {
   }
   const branchName = createBranchSlug(issueNumber, cleanText);
   const updatedCard = formatCardWithIssue(issueNumber, issueUrl, cleanText, priority);
-  const updatedContent = moveCardToInProgress(content, cleanText, updatedCard);
-  await app.vault.modify(activeFile, updatedContent);
+  const moveResult = moveCardToInProgress(content, cleanText, updatedCard, selectedTask.section);
+  await app.vault.modify(activeFile, moveResult.content);
   if (Notice) {
     new Notice(
       `\u{1F389} Issue #${issueNumber} created!
@@ -394,8 +419,8 @@ function runCli() {
   }
   const branchName = createBranchSlug(issueNumber, cleanText);
   const updatedCard = formatCardWithIssue(issueNumber, issueUrl, cleanText, priority);
-  const updatedContent = moveCardToInProgress(content, cleanText, updatedCard);
-  fs.writeFileSync(fullPath, updatedContent, "utf8");
+  const moveResult = moveCardToInProgress(content, cleanText, updatedCard, matchedTask.section);
+  fs.writeFileSync(fullPath, moveResult.content, "utf8");
   console.log(`
 \u{1F389} Success!`);
   console.log(`  \u{1F517} Issue:  ${issueUrl}`);

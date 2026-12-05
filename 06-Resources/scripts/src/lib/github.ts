@@ -173,47 +173,84 @@ export function formatCardWithIssue(
   return `- [/] [#${issueNumber}](${issueUrl}) ${cleanTitle}${prioritySuffix}`;
 }
 
+function normalizeCardTitle(raw: string): string {
+  const withoutCompletion = raw.replace(/✅\s*\d{4}-\d{2}-\d{2}/g, '').trim();
+  const { cleanText } = parsePriorityTag(withoutCompletion);
+  return stripIssueBadge(cleanText).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function isCardLine(line: string): boolean {
+  return /^-\s*\[[ xX/>\-?*!]\]\s+/.test(line);
+}
+
+function isCardChildLine(line: string): boolean {
+  return line.trim() !== '' && (/^[ \t]{2,}/.test(line) || /^\s*>\s?/.test(line));
+}
+
 export function moveCardToInProgress(
   content: string,
   targetTaskTitle: string,
-  updatedCardText: string
-): string {
+  updatedCardText: string,
+  targetSection?: string
+): { content: string; moved: boolean } {
   const lines = content.split('\n');
-  const cleanTarget = targetTaskTitle.toLowerCase().trim();
+  const targetTitle = normalizeCardTitle(targetTaskTitle);
+  const targetLane = targetSection ? normalizeLaneName(targetSection) : '';
 
-  let removedLine = false;
-  const filteredLines: string[] = [];
+  let currentSection = '';
+  let matchIndex = -1;
+  let childEnd = -1;
+  const childLines: string[] = [];
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const taskMatch = line.match(/^-\s*\[[ xX/>\-?*!]\]\s+(.*)$/);
-    if (taskMatch && !removedLine) {
-      const lineClean = taskMatch[1].toLowerCase().trim();
-      if (lineClean.includes(cleanTarget) || cleanTarget.includes(lineClean)) {
-        removedLine = true;
-        while (i + 1 < lines.length && (/^\s{2,}|\t/.test(lines[i + 1]) || /^\s*>\s/.test(lines[i + 1]))) {
-          i++;
-        }
-        continue;
-      }
+    if (/^##\s+/.test(line)) {
+      currentSection = line;
     }
-    filteredLines.push(line);
+    if (!isCardLine(line)) {
+      continue;
+    }
+    if (targetLane && normalizeLaneName(currentSection) !== targetLane) {
+      continue;
+    }
+
+    const taskMatch = line.match(/^-\s*\[[ xX/>\-?*!]\]\s+(.*)$/);
+    if (!taskMatch || normalizeCardTitle(taskMatch[1]) !== targetTitle) {
+      continue;
+    }
+
+    matchIndex = i;
+    childEnd = i + 1;
+    while (childEnd < lines.length && isCardChildLine(lines[childEnd])) {
+      childLines.push(lines[childEnd]);
+      childEnd++;
+    }
+    break;
   }
 
-  let inProgressIdx = -1;
-  for (let i = 0; i < filteredLines.length; i++) {
-    if (normalizeLaneName(filteredLines[i]) === 'in progress') {
-      inProgressIdx = i;
-      break;
-    }
+  if (matchIndex === -1) {
+    return { content, moved: false };
   }
+
+  const remaining = lines.slice(0, matchIndex).concat(lines.slice(childEnd));
+  const inProgressIdx = remaining.findIndex(
+    (line) => /^##\s+/.test(line) && normalizeLaneName(line) === 'in progress'
+  );
 
   if (inProgressIdx !== -1) {
-    filteredLines.splice(inProgressIdx + 1, 0, '', updatedCardText);
-    return filteredLines.join('\n');
+    remaining.splice(inProgressIdx + 1, 0, '', updatedCardText, ...childLines);
+    return { content: remaining.join('\n'), moved: true };
   }
 
-  return filteredLines.join('\n') + `\n\n## In Progress\n\n${updatedCardText}\n`;
+  const suffix = [
+    '',
+    '## In Progress',
+    '',
+    updatedCardText,
+    ...childLines,
+    '',
+  ].join('\n');
+  return { content: remaining.join('\n') + suffix, moved: true };
 }
 
 export interface GitHubIssueInfo {

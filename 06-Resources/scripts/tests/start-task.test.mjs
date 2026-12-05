@@ -47,10 +47,11 @@ github_project_number: 4
 `;
 
   const updatedCard = '- [/] [#14](https://github.com/lowqualityloey/shelf/issues/14) Build TanStack Router layouts #priority/p1';
-  const result = moveCardToInProgress(original, 'Build TanStack Router layouts', updatedCard);
+  const result = moveCardToInProgress(original, 'Build TanStack Router layouts', updatedCard, '## To Do');
 
+  assert.equal(result.moved, true);
   // Card removed from To Do
-  const lines = result.split('\n');
+  const lines = result.content.split('\n');
   const todoIdx = lines.findIndex(l => l === '## To Do');
   const inProgressIdx = lines.findIndex(l => l === '## In Progress');
 

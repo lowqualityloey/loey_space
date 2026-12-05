@@ -129,9 +129,9 @@ async function startTaskAction(params?: QuickAddParams): Promise<void> {
 
   const branchName = createBranchSlug(issueNumber, cleanText);
   const updatedCard = formatCardWithIssue(issueNumber, issueUrl, cleanText, priority);
-  const updatedContent = moveCardToInProgress(content, cleanText, updatedCard);
+  const moveResult = moveCardToInProgress(content, cleanText, updatedCard, selectedTask.section);
 
-  await app.vault.modify(activeFile, updatedContent);
+  await app.vault.modify(activeFile, moveResult.content);
 
   if (Notice) {
     new Notice(
@@ -287,9 +287,9 @@ function runCli() {
 
   const branchName = createBranchSlug(issueNumber, cleanText);
   const updatedCard = formatCardWithIssue(issueNumber, issueUrl, cleanText, priority);
-  const updatedContent = moveCardToInProgress(content, cleanText, updatedCard);
+  const moveResult = moveCardToInProgress(content, cleanText, updatedCard, matchedTask.section);
 
-  fs.writeFileSync(fullPath, updatedContent, 'utf8');
+  fs.writeFileSync(fullPath, moveResult.content, 'utf8');
 
   console.log(`\n🎉 Success!`);
   console.log(`  🔗 Issue:  ${issueUrl}`);
