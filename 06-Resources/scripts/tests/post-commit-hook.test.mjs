@@ -322,6 +322,16 @@ function processAlive(pid) {
   }
 }
 
+// The writer can exit between a liveness check and the cleanup kill. ESRCH means it is already gone;
+// only an unexpected failure should fail the test.
+function killIfAlive(pid) {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+}
+
 let detachedSeq = 0;
 
 /**
@@ -1317,7 +1327,7 @@ test("a SIGKILLed hook's surviving writer keeps the lock, and the documented rec
   );
 
   // The documented recovery: stop the surviving writer, then the next run reclaims and logs once.
-  process.kill(writerPid, "SIGKILL");
+  killIfAlive(writerPid);
   assert.ok(await waitFor(() => !processAlive(writerPid)), "the writer must be gone before recovery");
   const third = await runHookDetached(t, repo).done;
   assert.equal(third.status, 0, third.stderr);
@@ -1606,7 +1616,7 @@ test("SIGKILL during a drain leaves every migrated record for the next run", asy
 
   child.kill("SIGKILL");
   await new Promise((resolve) => child.on("close", resolve));
-  process.kill(writerPid, "SIGKILL");
+  killIfAlive(writerPid);
   assert.ok(await waitFor(() => !processAlive(writerPid)), "the writer must be dead before the next run");
 
   assert.ok(!fs.existsSync(legacyQueuePath(repo)), "migration completed before the drain started");
