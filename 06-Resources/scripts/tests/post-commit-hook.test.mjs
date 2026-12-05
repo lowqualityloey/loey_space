@@ -473,7 +473,7 @@ test("the hook prefers the repository-local bundle and calls `done` with an expl
     code.includes("06-Resources/scripts/heyloey.js"),
     "the repository-local bundle must be the preferred tool, so a clone needs no global install"
   );
-  assert.match(code, /--root "\$repo_root" done/, "the vault must be named explicitly, never guessed");
+  assert.match(code, /--root "\$VAULT_ROOT" done/, "the vault must be named explicitly, never guessed");
   assert.ok(
     !/heyloey"?\s+log\b/.test(code),
     "`heyloey log` was never a real subcommand — it exited 2 on every commit, which is why nothing was ever logged"
@@ -1360,6 +1360,14 @@ function makeWindowsToolbox(t, record) {
   });
 }
 
+/** A vault outside the repository, for split-vault dispatch tests. */
+function makeSeparateVault(t, label = "split-vault") {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), `post-commit-${label}-`));
+  t.after(() => fs.rmSync(vault, { recursive: true, force: true }));
+  write(path.join(vault, "AGENTS.md"), "# split vault fixture\n");
+  return vault;
+}
+
 /** Give a fixture the private configuration that makes it own the GitHub reconciler. */
 function ownReconciler(repo) {
   for (const name of ["reconcile-github-milestones.mjs", "github-milestone-reconciliation.mjs"]) {
@@ -1425,6 +1433,135 @@ test("a vault that owns the reconciler refuses to fall back when no node can run
   assert.match(result.stderr, /owns the GitHub reconciler, but no node was found/);
   assert.equal(sha256(path.join(repo, dailyRel())), before, "a refused dispatch must write nothing");
   assert.deepEqual(ledgerKeys(repo), [], "and must not record a key it did not log");
+});
+
+test("a split vault names the vault, not the repository, in a Windows-shaped WSL reconciler call", (t) => {
+  // The WSL double is the documented stand-in: a real Git Bash to WSL crossing cannot run here.
+  const repo = makeVaultRepo(t);
+  const vault = makeSeparateVault(t, "wsl-reconciler");
+  ownReconciler(repo);
+  activate(repo);
+  assert.equal(
+    commit(repo, `feat: split reconciler\n\n${TRAILER} Split reconciler milestone`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+
+  const tools = makeWindowsToolbox(t);
+  const record = path.join(repo, "wsl-call.txt");
+  const result = runHook(repo, { PATH: tools, FAKE_WSL_RECORD: record, LOEY_SPACE_DIR: vault });
+
+  assert.equal(result.status, 0, result.stderr);
+  const call = read(record);
+  const script = path.join(repo, "06-Resources/scripts/reconcile-github-milestones.mjs");
+  assert.ok(call.includes(`LOEY_SPACE_DIR=${vault}`), call);
+  assert.ok(call.includes('--root "$2"'), call);
+  assert.ok(call.includes(`_ ${script} ${vault} `), "the positional root after --root must be the vault");
+  assert.ok(!call.includes(`LOEY_SPACE_DIR=${repo}`), call);
+  assert.ok(!call.includes(`_ ${script} ${repo} `), "the repository must not be the positional root");
+});
+
+test("a split vault names the vault, not the repository, in a Windows-shaped WSL logger call", (t) => {
+  const repo = makeVaultRepo(t);
+  const vault = makeSeparateVault(t, "wsl-logger");
+  activate(repo);
+  assert.equal(
+    commit(repo, `feat: split logger\n\n${TRAILER} Split logger milestone`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+
+  const tools = makeWindowsToolbox(t);
+  const record = path.join(repo, "wsl-call.txt");
+  const result = runHook(repo, { PATH: tools, FAKE_WSL_RECORD: record, LOEY_SPACE_DIR: vault });
+
+  assert.equal(result.status, 0, result.stderr);
+  const call = read(record);
+  assert.ok(call.includes(`LOEY_SPACE_DIR=${vault}`), call);
+  assert.match(call, /\bdone\b/);
+  assert.ok(!call.includes(`LOEY_SPACE_DIR=${repo}`), call);
+  assert.ok(!call.includes(repo), "the logger call has no repository path at all");
+});
+
+test("a split vault names the vault, not the repository, in the native reconciler call", (t) => {
+  const repo = makeVaultRepo(t);
+  const vault = makeSeparateVault(t, "native-reconciler");
+  ownReconciler(repo);
+  activate(repo);
+  assert.equal(
+    commit(repo, `feat: native reconciler\n\n${TRAILER} Native reconciler milestone`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+
+  const nodeRecord = path.join(repo, "node-call.txt");
+  const tools = makeToolbox({
+    node: [
+      "#!/bin/sh",
+      `for arg in "$@"; do printf '%s\\n' "$arg" >> '${nodeRecord}'; done`,
+      "exit 0",
+      "",
+    ].join("\n"),
+  });
+  t.after(() => cleanup(tools, nodeRecord));
+  const result = runHook(repo, { PATH: tools, LOEY_SPACE_DIR: vault });
+
+  assert.equal(result.status, 0, result.stderr);
+  const args = read(nodeRecord).split("\n").filter(Boolean);
+  assert.ok(args.includes(path.join(repo, "06-Resources/scripts/reconcile-github-milestones.mjs")));
+  assert.ok(args.includes("--record"));
+  assert.equal(args[args.indexOf("--root") + 1], vault, "the reconciler must be pointed at the configured vault");
+});
+
+test("a split vault names the vault, not the repository, in the native bundle call", (t) => {
+  const repo = makeVaultRepo(t);
+  const vault = makeSeparateVault(t, "native-bundle");
+  activate(repo);
+  assert.equal(
+    commit(repo, `feat: native bundle\n\n${TRAILER} Native bundle milestone`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+
+  const nodeRecord = path.join(repo, "node-call.txt");
+  const tools = makeToolbox({
+    node: [
+      "#!/bin/sh",
+      `for arg in "$@"; do printf '%s\\n' "$arg" >> '${nodeRecord}'; done`,
+      "exit 0",
+      "",
+    ].join("\n"),
+  });
+  t.after(() => cleanup(tools, nodeRecord));
+  const result = runHook(repo, { PATH: tools, LOEY_SPACE_DIR: vault });
+
+  assert.equal(result.status, 0, result.stderr);
+  const args = read(nodeRecord).split("\n").filter(Boolean);
+  assert.ok(args.includes(path.join(repo, "06-Resources/scripts/heyloey.js")));
+  assert.ok(args.includes("done"));
+  assert.equal(args[args.indexOf("--root") + 1], vault, "the bundle must be pointed at the configured vault");
+});
+
+test("with no configured vault, the native reconciler still receives the repository root", (t) => {
+  const repo = makeVaultRepo(t);
+  ownReconciler(repo);
+  activate(repo);
+  assert.equal(
+    commit(repo, `feat: fallback root\n\n${TRAILER} Fallback root milestone`, { HEYLOEY_LOG: "off" }).status,
+    0
+  );
+
+  const nodeRecord = path.join(repo, "node-call.txt");
+  const tools = makeToolbox({
+    node: [
+      "#!/bin/sh",
+      `for arg in "$@"; do printf '%s\\n' "$arg" >> '${nodeRecord}'; done`,
+      "exit 0",
+      "",
+    ].join("\n"),
+  });
+  t.after(() => cleanup(tools, nodeRecord));
+  const result = runHook(repo, { PATH: tools });
+
+  assert.equal(result.status, 0, result.stderr);
+  const args = read(nodeRecord).split("\n").filter(Boolean);
+  assert.equal(args[args.indexOf("--root") + 1], repo, "the repository is the vault only when none was configured");
 });
 
 test("a lock whose writer cannot be accounted for is never reclaimed", (t) => {

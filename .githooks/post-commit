@@ -862,15 +862,15 @@ run_bounded() { # <seconds> <output file> <command…>
 # path a live one would. Extra arguments are the replay's --date/--time.
 run_wsl_reconciler() {
   local msg="$1"; shift
-  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl.exe -e env "LOEY_SPACE_DIR=$repo_root_wsl" \
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl.exe -e env "LOEY_SPACE_DIR=$vault_root_wsl" \
     bash -lc 'exec node "$1" --root "$2" --record "$3" "${@:4}"' _ \
     "$repo_root_wsl/06-Resources/scripts/reconcile-github-milestones.mjs" \
-    "$repo_root_wsl" "$msg" "$@"
+    "$vault_root_wsl" "$msg" "$@"
 }
 
 run_wsl_logger() {
   local msg="$1"; shift
-  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl.exe -e env "LOEY_SPACE_DIR=$repo_root_wsl" \
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl.exe -e env "LOEY_SPACE_DIR=$vault_root_wsl" \
     "$wsl_cli" done "$msg" "$@"
 }
 
@@ -883,7 +883,7 @@ run_logger() { # <summary> [--date <day> [--time <HH:MM>]]
       return $?
     fi
     logger="GitHub reconciler"
-    run_bounded "$timeout_secs" "$capture" "$node_bin" "$reconciler" --root "$repo_root" --record "$msg" "$@"
+    run_bounded "$timeout_secs" "$capture" "$node_bin" "$reconciler" --root "$VAULT_ROOT" --record "$msg" "$@"
     return $?
   fi
   if [ -n "${repo_root_wsl:-}" ] && [ -n "${wsl_cli:-}" ]; then
@@ -891,7 +891,7 @@ run_logger() { # <summary> [--date <day> [--time <HH:MM>]]
     return $?
   fi
   if [ "$logger" = "repo-local bundle" ]; then
-    run_bounded "$timeout_secs" "$capture" "$node_bin" "$bundle" --root "$repo_root" done "$msg" "$@"
+    run_bounded "$timeout_secs" "$capture" "$node_bin" "$bundle" --root "$VAULT_ROOT" done "$msg" "$@"
     return $?
   fi
   run_bounded "$timeout_secs" "$capture" heyloey --root "$VAULT_ROOT" done "$msg" "$@"
