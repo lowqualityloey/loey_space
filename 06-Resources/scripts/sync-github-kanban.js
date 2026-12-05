@@ -60,14 +60,19 @@ function parsePriorityTag(text) {
   const cleanText = text.replace(/#priority\/(?:p[0-3]|high|medium|low)/gi, "").replace(/\s{2,}/g, " ").trim();
   return { cleanText, priority: normalized };
 }
+var LEADING_ISSUE_BADGE = /^[ \t]*(?:\[#(\d+)\]\((https?:\/\/[^\s)]+)\)|\[#(\d+)\]|#(\d+))(?=\s|$)/;
 function parseIssueBadge(text) {
-  const issueNumMatch = text.match(/\[#(\d+)\]|#(\d+)/);
-  const issueNumber = issueNumMatch ? Number(issueNumMatch[1] || issueNumMatch[2]) : null;
-  const urlMatch = text.match(/\((https?:\/\/[^\s)]+)\)/);
-  return { issueNumber, issueUrl: urlMatch ? urlMatch[1] : null };
+  const match = LEADING_ISSUE_BADGE.exec(text);
+  if (!match)
+    return { issueNumber: null, issueUrl: null };
+  const issueNumber = Number(match[1] ?? match[3] ?? match[4]);
+  return { issueNumber, issueUrl: match[2] ?? null };
 }
 function stripIssueBadge(text) {
-  return text.replace(/\[#\d+\]\([^)]+\)/g, "").replace(/#\d+/g, "").trim();
+  const match = LEADING_ISSUE_BADGE.exec(text);
+  if (!match)
+    return text.trim();
+  return text.slice(match[0].length).replace(/^[ \t]/, "").trim();
 }
 function extractLocalKanbanTasks(content) {
   const lines = content.split("\n");

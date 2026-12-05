@@ -70,19 +70,25 @@ export function parsePriorityTag(text: string): { cleanText: string; priority: s
   return { cleanText, priority: normalized };
 }
 
+// A badge is identity only when it opens the card body. A #N inside a title is
+// content, so the grammar is anchored and the number must end at whitespace or
+// the end of the string. The URL belongs to the badge only in the linked form.
+const LEADING_ISSUE_BADGE = /^[ \t]*(?:\[#(\d+)\]\((https?:\/\/[^\s)]+)\)|\[#(\d+)\]|#(\d+))(?=\s|$)/;
+
 // Badges are injected into card text *before* anything reads it back, so both
 // extractors must split identity from decoration using these two, not their own.
 export function parseIssueBadge(text: string): { issueNumber: number | null; issueUrl: string | null } {
-  const issueNumMatch = text.match(/\[#(\d+)\]|#(\d+)/);
-  const issueNumber = issueNumMatch ? Number(issueNumMatch[1] || issueNumMatch[2]) : null;
+  const match = LEADING_ISSUE_BADGE.exec(text);
+  if (!match) return { issueNumber: null, issueUrl: null };
 
-  const urlMatch = text.match(/\((https?:\/\/[^\s)]+)\)/);
-
-  return { issueNumber, issueUrl: urlMatch ? urlMatch[1] : null };
+  const issueNumber = Number(match[1] ?? match[3] ?? match[4]);
+  return { issueNumber, issueUrl: match[2] ?? null };
 }
 
 export function stripIssueBadge(text: string): string {
-  return text.replace(/\[#\d+\]\([^)]+\)/g, '').replace(/#\d+/g, '').trim();
+  const match = LEADING_ISSUE_BADGE.exec(text);
+  if (!match) return text.trim();
+  return text.slice(match[0].length).replace(/^[ \t]/, '').trim();
 }
 
 export function extractLocalKanbanTasks(content: string): { tasks: LocalTaskItem[]; sections: string[] } {

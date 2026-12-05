@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { moveCardToInProgress } from "../src/lib/github.ts";
+import {
+  extractLocalKanbanTasks,
+  moveCardToInProgress,
+  parseIssueBadge,
+  stripIssueBadge,
+} from "../src/lib/github.ts";
 
 const UPDATED = "- [/] [#7](https://example.invalid/7) Build";
 
@@ -116,4 +121,66 @@ test("moveCardToInProgress appends an In Progress lane when none exists", () => 
   assert.equal(result.moved, true);
   assert.match(result.content, /## In Progress\n\n- \[\/\] \[#7\]\(https:\/\/example\.invalid\/7\) Build\n {2}- \[ \] parse tokens/);
   assert.ok(!section(result.content, "## To Do", "## In Progress").includes("Build parser"));
+});
+
+// ---------------------------------------------------------------------------------------------
+// P2/P3 correctness M2 - only a leading issue badge is identity; #N in a title is content.
+// ---------------------------------------------------------------------------------------------
+
+const ISSUE_URL = "https://github.com/acme/demo/issues/42";
+
+test("parseIssueBadge recognizes only a leading linked, bracketed or bare badge", () => {
+  const cases = [
+    ["[#42](https://github.com/acme/demo/issues/42) Fix the parser", 42, ISSUE_URL],
+    ["[#42] Fix the parser", 42, null],
+    ["#42 Fix the parser", 42, null],
+    ["  #42", 42, null],
+    ["[#42](https://github.com/acme/demo/issues/42)", 42, ISSUE_URL],
+    ["Fix #42", null, null],
+    ["Ship the #42 parser", null, null],
+    ["C# 9 upgrade", null, null],
+    ["Ship the parser", null, null],
+    ["#42Fix", null, null],
+    ["#42 (https://example.com/not-an-issue)", 42, null],
+    ["[#42] see (https://example.com/not-an-issue)", 42, null],
+    ["Fix #42 (https://github.com/acme/demo/issues/42)", null, null],
+  ];
+  for (const [text, issueNumber, issueUrl] of cases) {
+    const parsed = parseIssueBadge(text);
+    assert.equal(parsed.issueNumber, issueNumber, `issue number for ${text}`);
+    assert.equal(parsed.issueUrl, issueUrl, `issue URL for ${text}`);
+  }
+});
+
+test("stripIssueBadge removes only the leading badge and one following space", () => {
+  const cases = [
+    ["[#42](https://github.com/acme/demo/issues/42) Fix the parser", "Fix the parser"],
+    ["[#42](https://github.com/acme/demo/issues/42)  Fix the parser", "Fix the parser"],
+    ["[#42] Fix #42", "Fix #42"],
+    ["#42 Fix", "Fix"],
+    ["Fix #42", "Fix #42"],
+    ["C# 9 upgrade", "C# 9 upgrade"],
+    ["[#42](https://github.com/acme/demo/issues/42)", ""],
+    ["#42", ""],
+  ];
+  for (const [text, expected] of cases) {
+    assert.equal(stripIssueBadge(text), expected, `stripped title for ${text}`);
+  }
+});
+
+test("extraction keeps a mid-title #N and takes identity only from the leading badge", () => {
+  const board = [
+    "## To Do",
+    "",
+    "- [ ] Fix #42",
+    "- [ ] [#7](https://github.com/acme/demo/issues/7) Build #42",
+    "",
+  ].join("\n");
+  const { tasks } = extractLocalKanbanTasks(board);
+  assert.equal(tasks.length, 2);
+  assert.equal(tasks[0].title, "Fix #42");
+  assert.equal(tasks[0].issueNumber, null);
+  assert.equal(tasks[1].title, "Build #42");
+  assert.equal(tasks[1].issueNumber, 7);
+  assert.equal(tasks[1].issueUrl, "https://github.com/acme/demo/issues/7");
 });
