@@ -946,6 +946,18 @@ var HUB_HEADING = "## \u{1F517} Related Resources & Notes";
 var HUB_HEADING_PATTERN = /^#{2,6}\s+.*\bRelated\b/;
 var COMMANDS = ["brief", "context", "done", "learn", "lock-state", "migrate-log", "personal"];
 var WRITING_COMMANDS = /* @__PURE__ */ new Set(["done", "learn", "migrate-log", "personal"]);
+function isRealCalendarDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match)
+    return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1e3 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31)
+    return false;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
 function usage() {
   return [
     "heyloey \u2014 repository-local vault commands (the CLI, not the chat prefix)",
@@ -1032,7 +1044,7 @@ function parseArgs(argv) {
       if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
         return { kind: "error", message: "--date requires YYYY-MM-DD, e.g. --date 2026-10-18" };
       }
-      if ((/* @__PURE__ */ new Date(`${value}T00:00:00Z`)).toISOString().slice(0, 10) !== value) {
+      if (!isRealCalendarDate(value)) {
         return { kind: "error", message: `--date must be a real YYYY-MM-DD day, got "${value}"` };
       }
       date = value;

@@ -95,6 +95,28 @@ type Command = (typeof COMMANDS)[number];
 /** True when the command writes to the vault. Used by the help text and by validation. */
 const WRITING_COMMANDS: ReadonlySet<Command> = new Set<Command>(['done', 'learn', 'migrate-log', 'personal']);
 
+/**
+ * True only for a real calendar day with a four-digit year from 1000 through 9999.
+ *
+ * A shape check is not enough: `new Date('2026-00-00T00:00:00Z').toISOString()` throws
+ * RangeError, and JavaScript maps years 0000-0099 into 1900-1999. Parsing the parts and
+ * round-tripping the constructed UTC date rejects both without ever throwing.
+ */
+function isRealCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
 interface Options {
   root: string;
   rootExplicit: boolean;
@@ -209,8 +231,9 @@ function parseArgs(argv: string[]): Parsed {
         return { kind: 'error', message: '--date requires YYYY-MM-DD, e.g. --date 2026-10-18' };
       }
       // A shape match is not a day: 2026-02-31 parses as a number and would file the
-      // entry into a note that can never exist.
-      if (new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) {
+      // entry into a note that can never exist. The predicate also rejects the years
+      // 0000-0099, which Date would silently map into the 1900s.
+      if (!isRealCalendarDate(value)) {
         return { kind: 'error', message: `--date must be a real YYYY-MM-DD day, got "${value}"` };
       }
       date = value;

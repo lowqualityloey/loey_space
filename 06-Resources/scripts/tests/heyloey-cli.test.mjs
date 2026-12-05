@@ -862,6 +862,67 @@ test("the scaffold templates still carry none of the CLI's identity literals", (
   }
 });
 
+// ---------------------------------------------------------------------------------------------
+// P2/P3 correctness M1 - an impossible --date is a usage error, never a RangeError.
+// ---------------------------------------------------------------------------------------------
+
+/** A minimal daily note at an arbitrary day, so a valid --date can be dry-run without a write. */
+function makeDailyFor(root, date) {
+  const file = path.join(root, "01-Daily", date.slice(0, 7), `${date}.md`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    ["---", `created: ${date}`, "type: daily", "---", "", "# Fixture day", "", "## 📝 Daily Log", ""].join("\n")
+  );
+  return file;
+}
+
+test("--date rejects impossible calendar days with exit 2, no stack and no write", (t) => {
+  const root = makeFullVault(t);
+  const before = snapshot(root);
+  const invalid = ["2026-00-00", "2026-13-01", "2026-02-31", "2026-04-31", "2025-02-29"];
+
+  for (const value of invalid) {
+    const result = run(["done", "Ship the parser fix", "--date", value], root);
+    assert.equal(result.status, 2, `${value} must be a usage error, not a crash: ${result.stderr}`);
+    assert.match(result.stderr, /--date must be a real YYYY-MM-DD day/, `${value} must name the invalid day`);
+    assert.doesNotMatch(result.stderr, /RangeError|Invalid time value|heyloey\.js:\d+/, `${value} must not leak a stack`);
+    assert.deepEqual(snapshot(root), before, `${value} must write nothing`);
+  }
+
+  const migrate = run(["migrate-log", "--date", "2026-00-00"], root);
+  assert.equal(migrate.status, 2, "migrate-log shares the same --date parser");
+  assert.match(migrate.stderr, /--date must be a real YYYY-MM-DD day/);
+  assert.deepEqual(snapshot(root), before, "a refused migrate-log must write nothing");
+});
+
+test("--date rejects years outside 1000-9999 instead of letting Date map them", (t) => {
+  const root = makeFullVault(t);
+  const before = snapshot(root);
+
+  for (const value of ["0000-01-01", "0099-12-31"]) {
+    const result = run(["done", "Ship the parser fix", "--date", value], root);
+    assert.equal(result.status, 2, `${value} must be refused rather than mapped to 1900/1999`);
+    assert.match(result.stderr, /--date must be a real YYYY-MM-DD day/);
+    assert.doesNotMatch(result.stderr, /19(00|99)-/, `${value} must not be silently remapped`);
+    assert.deepEqual(snapshot(root), before, `${value} must write nothing`);
+  }
+});
+
+test("--date still accepts a real leap day and the supported year bounds", (t) => {
+  const root = makeFullVault(t);
+  const valid = ["2024-02-29", "1000-01-01", "9999-12-31"];
+  for (const value of valid) makeDailyFor(root, value);
+  const before = snapshot(root);
+
+  for (const value of valid) {
+    const result = run(["done", "Ship the parser fix", "--date", value, "--dry-run"], root);
+    assert.equal(result.status, 0, `${value} is a real day and must be accepted: ${result.stderr}`);
+    assert.match(result.stdout, new RegExp(value.replace(/-/g, "\\-")));
+  }
+  assert.deepEqual(snapshot(root), before, "a dry run must write nothing");
+});
+
 test("brief includes maintenance alerts when thresholds are reached", (t) => {
   const root = makeFullVault(t);
   fs.mkdirSync(path.join(root, "00-Inbox"), { recursive: true });
