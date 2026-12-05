@@ -322,8 +322,32 @@ async function startTaskAction(params) {
   }
   const branchName = createBranchSlug(issueNumber, cleanText);
   const updatedCard = formatCardWithIssue(issueNumber, issueUrl, cleanText, priority);
-  const moveResult = moveCardToInProgress(content, cleanText, updatedCard, selectedTask.section);
-  await app.vault.modify(activeFile, moveResult.content);
+  let moved = false;
+  try {
+    await app.vault.process(activeFile, (current) => {
+      const result = moveCardToInProgress(current, cleanText, updatedCard, selectedTask.section);
+      moved = moved || result.moved;
+      return result.content;
+    });
+  } catch (err) {
+    console.error("Failed to update the Kanban board safely:", err);
+    if (Notice) {
+      new Notice(
+        `\u26A0\uFE0F Issue #${issueNumber} was created, but the board could not be updated safely; the board was left unchanged.`,
+        8e3
+      );
+    }
+    return;
+  }
+  if (!moved) {
+    if (Notice) {
+      new Notice(
+        `\u26A0\uFE0F Issue #${issueNumber} was created, but the card "${cleanText}" was not found; the board was left unchanged.`,
+        8e3
+      );
+    }
+    return;
+  }
   if (Notice) {
     new Notice(
       `\u{1F389} Issue #${issueNumber} created!
@@ -445,7 +469,13 @@ function runCli() {
   }
   const branchName = createBranchSlug(issueNumber, cleanText);
   const updatedCard = formatCardWithIssue(issueNumber, issueUrl, cleanText, priority);
-  const moveResult = moveCardToInProgress(content, cleanText, updatedCard, matchedTask.section);
+  const latestContent = fs.readFileSync(fullPath, "utf8");
+  const moveResult = moveCardToInProgress(latestContent, cleanText, updatedCard, matchedTask.section);
+  if (!moveResult.moved) {
+    console.error(`\u274C Issue #${issueNumber} was created, but the card "${cleanText}" was not found in ${targetPath}; the board was left unchanged.`);
+    process.exitCode = 1;
+    return;
+  }
   fs.writeFileSync(fullPath, moveResult.content, "utf8");
   console.log(`
 \u{1F389} Success!`);
