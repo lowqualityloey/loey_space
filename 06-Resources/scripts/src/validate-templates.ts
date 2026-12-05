@@ -429,6 +429,44 @@ function classifyReview(relativePath: string, props: Record<string, string>): st
   return '';
 }
 
+// Daily vitals are typed metadata, not free text: `mood` is a short description (a bare
+// number is a legacy writer's mistake), `energy` is the documented 1-5 integer, and
+// `sleep_hours` is a real number of hours in a day. Blank stays legal because both the
+// Daily template and many notes leave these unset on purpose. Diagnostics name the field
+// only, following the #51 rule that a value never leaks into CI output.
+const NUMERIC_VALUE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+const INTEGER_VALUE = /^[+-]?\d+$/;
+
+function validateDailyVitals(relativePath: string, props: Record<string, string>): boolean {
+  let isValid = true;
+
+  const mood = (props.mood ?? '').trim();
+  if (mood !== '' && NUMERIC_VALUE.test(mood)) {
+    console.log(`❌ ${relativePath}: invalid property: mood (expected a non-numeric description)`);
+    isValid = false;
+  }
+
+  const energy = (props.energy ?? '').trim();
+  if (energy !== '') {
+    const value = INTEGER_VALUE.test(energy) ? Number(energy) : Number.NaN;
+    if (!Number.isInteger(value) || value < 1 || value > 5) {
+      console.log(`❌ ${relativePath}: invalid property: energy (expected an integer from 1 to 5)`);
+      isValid = false;
+    }
+  }
+
+  const sleepHours = (props.sleep_hours ?? '').trim();
+  if (sleepHours !== '') {
+    const value = NUMERIC_VALUE.test(sleepHours) ? Number(sleepHours) : Number.NaN;
+    if (!Number.isFinite(value) || value < 0 || value > 24) {
+      console.log(`❌ ${relativePath}: invalid property: sleep_hours (expected a number from 0 to 24)`);
+      isValid = false;
+    }
+  }
+
+  return isValid;
+}
+
 // Issue #93: the contract checks below (unknown type, missing/blank required field) apply to
 // EVERY scanned note. The Templater placeholder check is NOT a contract check — a blueprint
 // is expected to carry `<% tp.date.now("YYYY-MM-DD") %>` and an ordinary note never will —
@@ -461,6 +499,12 @@ function validateNote(relativePath: string, content: string, frontmatter: Parsed
       console.log(`❌ ${relativePath}: blank property: ${prop}`);
       isValid = false;
     }
+  }
+
+  // AC-6: the daily vitals contract. It is deliberately narrow — daily notes only —
+  // because mood/energy mean something different in other types.
+  if (type === 'daily') {
+    isValid = validateDailyVitals(relativePath, props) && isValid;
   }
 
   // Issue #132: a `type: review` record that no rule can classify is accepted by every

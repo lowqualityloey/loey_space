@@ -49,15 +49,40 @@ const COMPLETE_CONCEPT = [
   "  - status/active",
 ].join("\n");
 
-function runValidator(templateMap) {
+function runValidator(files, { args = [], repo = false } = {}) {
   const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "validate-templates-"));
+  // A bare filename keeps the original template-fixture meaning; a path places the
+  // note where the case needs it. The validator only treats the fixture as its root
+  // when 99-Templates is present under the process cwd.
+  const fixturePath = (name) => (name.includes("/") ? name : `99-Templates/${name}`);
   try {
-    const fixtureTemplates = path.join(fixtureRoot, "99-Templates");
-    fs.mkdirSync(fixtureTemplates);
-    for (const [name, content] of Object.entries(templateMap)) {
-      fs.writeFileSync(path.join(fixtureTemplates, name), content, "utf8");
+    for (const [name, content] of Object.entries(files)) {
+      const relativePath = fixturePath(name);
+      const fullPath = path.join(fixtureRoot, relativePath);
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, content, "utf8");
     }
-    return spawnSync(process.execPath, [VALIDATOR_BUNDLE], {
+    // The validator anchors its root on a 99-Templates directory under the cwd. A case
+    // that exercises another folder still needs that anchor, or it would silently scan
+    // the real vault instead of the fixture.
+    if (!Object.keys(files).some((name) => fixturePath(name).startsWith("99-Templates/"))) {
+      const anchor = path.join(fixtureRoot, "99-Templates");
+      fs.mkdirSync(anchor, { recursive: true });
+      fs.writeFileSync(path.join(anchor, "FixtureTemplate.md"), fixtureTemplate(COMPLETE_CONCEPT), "utf8");
+    }
+    if (repo) {
+      // The ignored-note pass only narrows the walk when git ignore rules are readable.
+      fs.writeFileSync(path.join(fixtureRoot, ".gitignore"), "01-Daily/\n", "utf8");
+      const init = spawnSync("git", ["init", "-q"], { cwd: fixtureRoot, encoding: "utf8" });
+      assert.equal(init.status, 0, `git init must succeed: ${init.stderr}`);
+      const tracked = Object.keys(files).map(fixturePath).filter((name) => !name.startsWith("01-Daily/"));
+      const add = spawnSync("git", ["add", "--", ...tracked, ".gitignore"], {
+        cwd: fixtureRoot,
+        encoding: "utf8",
+      });
+      assert.equal(add.status, 0, `git add must succeed: ${add.stderr}`);
+    }
+    return spawnSync(process.execPath, [VALIDATOR_BUNDLE, ...args], {
       cwd: fixtureRoot,
       encoding: "utf8",
     });
@@ -116,4 +141,109 @@ test("validator exits zero for a template that satisfies its type's required pro
     0,
     `Complete template must pass validation.\n--- stdout ---\n${result.stdout}\n--- stderr ---\n${result.stderr}`
   );
+});
+
+// AC-6: daily vitals are typed metadata, not free text. Diagnostics follow #51 and name
+// the field only, so a bad value never leaks into CI output.
+function dailyFixture(vitals = {}) {
+  const lines = [
+    "created: 2026-12-05",
+    "updated: 2026-12-05",
+    "type: daily",
+    "area: personal",
+    "tags:",
+    "  - type/daily",
+    "  - area/personal",
+  ];
+  for (const [key, value] of Object.entries(vitals)) lines.push(`${key}: ${value}`);
+  return `---\n${lines.join("\n")}\n---\n\n# Fixture\n`;
+}
+
+function invalidFieldLine(result, field) {
+  return result.stdout
+    .split("\n")
+    .find((line) => line.startsWith("❌") && line.includes(`invalid property: ${field}`));
+}
+
+test("validator rejects a numeric mood and never echoes the value", () => {
+  const result = runValidator({
+    "01-Daily/2026-12/NumericMood.md": dailyFixture({ mood: 7 }),
+  });
+
+  assert.equal(result.status, 1, `A numeric mood must fail.\n${result.stdout}`);
+  const line = invalidFieldLine(result, "mood");
+  assert.ok(line, `The diagnostic must name mood.\n${result.stdout}`);
+  assert.ok(!line.includes("7"), `The diagnostic must not echo the value.\n${line}`);
+});
+
+test("validator rejects energy outside the integer 1-5 range", () => {
+  for (const energy of ["0", "6", "3.5", "high"]) {
+    const result = runValidator({
+      "Notes/BadEnergy.md": dailyFixture({ energy }),
+    });
+
+    assert.equal(result.status, 1, `energy ${energy} must fail.\n${result.stdout}`);
+    const line = invalidFieldLine(result, "energy");
+    assert.ok(line, `The diagnostic must name energy.\n${result.stdout}`);
+    assert.ok(!line.includes(energy), `The diagnostic must not echo ${energy}.\n${line}`);
+  }
+});
+
+test("validator rejects nonnumeric and out-of-range sleep_hours", () => {
+  for (const sleepHours of ["abc", "-1", "25", "Infinity"]) {
+    const result = runValidator({
+      "01-Daily/BadSleep.md": dailyFixture({ sleep_hours: sleepHours }),
+    });
+
+    assert.equal(result.status, 1, `sleep_hours ${sleepHours} must fail.\n${result.stdout}`);
+    const line = invalidFieldLine(result, "sleep_hours");
+    assert.ok(line, `The diagnostic must name sleep_hours.\n${result.stdout}`);
+    assert.ok(!line.includes(sleepHours), `The diagnostic must not echo ${sleepHours}.\n${line}`);
+  }
+});
+
+test("validator accepts valid and blank daily vitals", () => {
+  const valid = runValidator({
+    "01-Daily/2026-12/Valid.md": dailyFixture({ mood: "focused", energy: 3, sleep_hours: 7.5 }),
+  });
+  assert.equal(valid.status, 0, `Valid vitals must pass.\n${valid.stdout}`);
+
+  const blank = runValidator({
+    "01-Daily/2026-12/Blank.md": dailyFixture({ mood: "", energy: "", sleep_hours: "" }),
+  });
+  assert.equal(blank.status, 0, `Blank vitals must remain legal.\n${blank.stdout}`);
+});
+
+test("vitals rules apply to daily notes only", () => {
+  const result = runValidator({
+    "08-Concepts/Concept.md": fixtureTemplate(COMPLETE_CONCEPT.replace("area: general", "area: general\nmood: 7")),
+  });
+
+  assert.equal(result.status, 0, `A non-daily note is outside the vitals contract.\n${result.stdout}`);
+});
+
+test("legacy numeric mood in an ignored daily note fails the owner-local pass", () => {
+  const dashboard = [
+    "created: 2026-01-01",
+    "updated: 2026-01-01",
+    "type: dashboard",
+    "status: active",
+    "area: general",
+    "tags:",
+    "  - type/dashboard",
+    "  - area/general",
+    "  - status/active",
+  ].join("\n");
+  const result = runValidator(
+    {
+      "Home.md": `---\n${dashboard}\n---\n\n# Home\n`,
+      "99-Templates/ValidConcept.md": fixtureTemplate(COMPLETE_CONCEPT),
+      "01-Daily/2026-12/Legacy.md": dailyFixture({ mood: 7 }),
+    },
+    { args: ["--include-ignored"], repo: true }
+  );
+
+  assert.equal(result.status, 1, `An ignored numeric mood must fail the local pass.\n${result.stdout}`);
+  assert.ok(invalidFieldLine(result, "mood"), `The local pass must name mood.\n${result.stdout}`);
+  assert.match(result.stdout, /Local coverage: inspected 1 ignored note\(s\)/);
 });

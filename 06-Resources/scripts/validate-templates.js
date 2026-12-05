@@ -362,6 +362,33 @@ function classifyReview(relativePath, props) {
     return "monthly";
   return "";
 }
+var NUMERIC_VALUE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+var INTEGER_VALUE = /^[+-]?\d+$/;
+function validateDailyVitals(relativePath, props) {
+  let isValid = true;
+  const mood = (props.mood ?? "").trim();
+  if (mood !== "" && NUMERIC_VALUE.test(mood)) {
+    console.log(`\u274C ${relativePath}: invalid property: mood (expected a non-numeric description)`);
+    isValid = false;
+  }
+  const energy = (props.energy ?? "").trim();
+  if (energy !== "") {
+    const value = INTEGER_VALUE.test(energy) ? Number(energy) : Number.NaN;
+    if (!Number.isInteger(value) || value < 1 || value > 5) {
+      console.log(`\u274C ${relativePath}: invalid property: energy (expected an integer from 1 to 5)`);
+      isValid = false;
+    }
+  }
+  const sleepHours = (props.sleep_hours ?? "").trim();
+  if (sleepHours !== "") {
+    const value = NUMERIC_VALUE.test(sleepHours) ? Number(sleepHours) : Number.NaN;
+    if (!Number.isFinite(value) || value < 0 || value > 24) {
+      console.log(`\u274C ${relativePath}: invalid property: sleep_hours (expected a number from 0 to 24)`);
+      isValid = false;
+    }
+  }
+  return isValid;
+}
 function validateNote(relativePath, content, frontmatter) {
   const { props, tags } = frontmatter;
   const isTemplate = relativePath.startsWith(templatesPrefix);
@@ -381,6 +408,9 @@ function validateNote(relativePath, content, frontmatter) {
       console.log(`\u274C ${relativePath}: blank property: ${prop}`);
       isValid = false;
     }
+  }
+  if (type === "daily") {
+    isValid = validateDailyVitals(relativePath, props) && isValid;
   }
   if (type === "review" && !classifyReview(relativePath, props)) {
     const allowed = REVIEW_KINDS.join(", ");
