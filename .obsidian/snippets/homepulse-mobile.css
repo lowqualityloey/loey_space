@@ -8,10 +8,6 @@
    stripping out fixed row-spans, aspect-ratios, and scrollbars.
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-grid,
-body.is-phone .yh-grid,
-body.is-tablet .yh-grid,
-.homepulse-view .yh-grid,
 @media (max-width: 768px) {
   .yh-grid {
     display: flex !important;
@@ -59,10 +55,6 @@ body.is-tablet .yh-grid,
    2. KNOWLEDGE PROFILE — 100% Visible 2x2 Grid (No Scrollbar, No Clipping)
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-widget-knowledge-profile,
-body.is-phone .yh-widget-knowledge-profile,
-body.is-mobile .yh-knowledge-profile,
-body.is-phone .yh-knowledge-profile,
 @media (max-width: 768px) {
   .yh-widget-knowledge-profile,
   .yh-widget-knowledge-profile .yh-card-body,
@@ -141,8 +133,6 @@ body.is-phone .yh-knowledge-profile,
    3. CALENDAR WIDGET — Full Month View (All 31 Days Visible)
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-widget-calendar,
-body.is-phone .yh-widget-calendar,
 @media (max-width: 768px) {
   .yh-widget-calendar,
   .yh-widget-calendar .yh-card-body {
@@ -225,8 +215,6 @@ body.is-phone .yh-widget-calendar,
    4. EXECUTION PULSE — Clean 2x2 Grid with Spacious Unclipped Subtext
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-pulse-trends,
-body.is-phone .yh-pulse-trends,
 @media (max-width: 768px) {
   .yh-widget-stats-overview,
   .yh-widget-stats-overview .yh-card-body {
@@ -352,8 +340,6 @@ body.is-phone .yh-pulse-trends,
    5. HABITS WIDGET — No Internal Scrollbars
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-widget-habits,
-body.is-phone .yh-widget-habits,
 @media (max-width: 768px) {
   .yh-widget-habits,
   .yh-widget-habits .yh-card-body,
@@ -381,8 +367,6 @@ body.is-phone .yh-widget-habits,
    6. TECH TREE — Horizontal Tree Preservation (Perfect Connecting Lines)
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-tech-board,
-body.is-phone .yh-tech-board,
 @media (max-width: 768px) {
   .yh-widget-tech-tree,
   .yh-widget-tech-tree .yh-card-body {
@@ -490,10 +474,6 @@ body.is-phone .yh-tech-board,
    7. CREATE NOTE / QUICK ACTIONS — Balanced 3-Column Mini Grid
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-action-grid,
-body.is-phone .yh-action-grid,
-body.is-mobile .yh-action-mini-grid,
-body.is-phone .yh-action-mini-grid,
 @media (max-width: 768px) {
   .yh-action-grid,
   .yh-action-mini-grid {
@@ -527,12 +507,6 @@ body.is-phone .yh-action-mini-grid,
    8. OPEN TASKS / PROJECTS / RECENT NOTES LISTS — Full Content Display
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-task-list,
-body.is-phone .yh-task-list,
-body.is-mobile .yh-project-list,
-body.is-phone .yh-project-list,
-body.is-mobile .yh-recent-notes-list,
-body.is-phone .yh-recent-notes-list,
 @media (max-width: 768px) {
   .yh-widget-tasks .yh-card-body,
   .yh-widget-projects .yh-card-body,
@@ -577,8 +551,6 @@ body.is-phone .yh-recent-notes-list,
    9. POMODORO & FOCUS WIDGET
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-pomo,
-body.is-phone .yh-pomo,
 @media (max-width: 768px) {
   .yh-widget-focus .yh-card-body,
   .yh-widget-pomodoro .yh-card-body {
@@ -613,8 +585,6 @@ body.is-phone .yh-pomo,
    10. ACTIVITY HISTORY HEATMAP — Touch Scroll
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-activity-wrap,
-body.is-phone .yh-activity-wrap,
 @media (max-width: 768px) {
   .yh-widget-activity-history .yh-card-body {
     height: auto !important;
@@ -638,8 +608,6 @@ body.is-phone .yh-activity-wrap,
    11. BOOKMARKS & TIME FLOW WIDGETS
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-bookmarks-grid,
-body.is-phone .yh-bookmarks-grid,
 @media (max-width: 768px) {
   .yh-bookmarks-grid {
     display: grid !important;
@@ -648,8 +616,6 @@ body.is-phone .yh-bookmarks-grid,
   }
 }
 
-body.is-mobile .yh-time-flow-grid,
-body.is-phone .yh-time-flow-grid,
 @media (max-width: 768px) {
   .yh-time-flow-grid {
     grid-template-columns: 1fr !important;
@@ -661,8 +627,6 @@ body.is-phone .yh-time-flow-grid,
    12. HEADER & TOOLBAR ERGONOMICS
    -------------------------------------------------------------------------- */
 
-body.is-mobile .yh-header,
-body.is-phone .yh-header,
 @media (max-width: 768px) {
   .yh-header {
     display: flex !important;

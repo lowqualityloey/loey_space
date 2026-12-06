@@ -106,3 +106,17 @@ SORT file.name ASC
 * [OpenWeatherMap API Docs](https://openweathermap.org/api/one-call-4?collection=one_call_api) — API specifications for the weather dashboard project.
 * [Obsidian Dataview Documentation](https://blacksmithgu.github.io/obsidian-dataview/) — Query language syntax reference.
 
+---
+
+## 🧭 Knowledge Areas (Tech Tree Roots)
+*Area nodes with `#value/*` tags powering the HomePulse Tech Tree (`06-Resources/Areas/`):*
+
+```dataview
+TABLE
+  area AS "Area",
+  status AS "Status",
+  choice(updated, updated, file.mtime) AS "Last Updated"
+FROM "06-Resources/Areas"
+SORT file.name ASC
+```
+

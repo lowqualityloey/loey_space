@@ -29,6 +29,7 @@ Which bundled plugin code this vault owns, which comes from upstream, and how to
 
 **Recorded version (2026-12-05):** the vendored bundle is **`1.1.4`, plugin-state-only**. Upstream 1.1.4 removed the note writeback, so the bundle contains zero prelude markers and zero bridge call sites. Daily notes are authoritative for habit and focus state; plugin state is not reconciled with them. `.obsidian/plugins/homepulse/provenance.json` pins the bundle and prelude hashes, and `npm run check-homepulse` fails on any partial or drifted state instead of reporting the approved state as a broken bridge. The 2026-10-08 `1.0.2` plus-prelude state is superseded; the 1.0.6 store update was rejected because it removed the seam, and the 1.1.4 release does not restore it. Do not inject the prelude into 1.1.4 — it would be dead code.
 | `kanban-status-sync` | This repository | Yes, plain JS, no build step | Fully local |
+| `homepulse-loey-enhancer` | This repository (`06-Resources/scripts/src/plugins/homepulse-loey-enhancer.ts`) | Yes, bundled via `npm run build` | Fully local companion (12h AM/PM clock + Open Tasks sorting) |
 | All other `.obsidian/plugins/*` | Upstream plugin stores | No | None — vendor as-is |
 
 `homepulse` is derived from [jukkau/HomePulse](https://github.com/jukkau/HomePulse); its manifest declares `author: Yuki`. Treat the upstream project — not this vault — as the maintainer of record for the plugin itself.
