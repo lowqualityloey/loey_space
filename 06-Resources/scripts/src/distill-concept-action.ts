@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { App, TFile } from 'obsidian';
 import type { QuickAddParams } from './types';
-import { formatGeminiFailure } from './lib/gemini';
+import { formatGeminiFailure, parseGeminiApiKey, readGeminiApiKeyFromVault } from './lib/gemini';
 import { buildConceptNoteMarkdown, distillConceptsFromContent, mergeConceptNote } from './lib/distiller';
 import { replaceSectionBody } from './lib/markdown';
 
@@ -44,12 +44,7 @@ async function distillConceptAction(params?: QuickAddParams): Promise<void> {
 
   if (Notice) new Notice(`🧠 Distilling evergreen concepts from "${file.basename}"...`);
 
-  let geminiApiKey = '';
-  try {
-    const envContent = await app.vault.adapter.read('.env');
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes('your_gemini')) geminiApiKey = match[1].trim();
-  } catch (e) {}
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
 
   if (!geminiApiKey) {
     if (Notice) new Notice('⚠️ GEMINI_API_KEY missing in .env!');
@@ -133,9 +128,13 @@ function runCli() {
   let geminiApiKey = '';
   try {
     const envContent = fs.readFileSync(path.join(vaultRoot, '.env'), 'utf8');
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes('your_gemini')) geminiApiKey = match[1].trim();
-  } catch (e) {}
+    geminiApiKey = parseGeminiApiKey(envContent);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException | undefined)?.code;
+    if (code !== 'ENOENT') {
+      console.warn(`distill-concept: failed to read .env — ${String(e)}`);
+    }
+  }
 
   if (!geminiApiKey) {
     console.error('❌ GEMINI_API_KEY missing in .env!');

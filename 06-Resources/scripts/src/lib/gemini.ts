@@ -264,3 +264,33 @@ export async function callGeminiJson(
   console.warn(`${label}: all models failed — ${formatGeminiFailure(failure)}`);
   return { success: false, failure };
 }
+
+/** Extract GEMINI_API_KEY from `.env` contents, ignoring template placeholder values. */
+export function parseGeminiApiKey(envContent: string): string {
+  const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
+  if (match && !match[1].includes('your_gemini')) {
+    return match[1].trim();
+  }
+  return '';
+}
+
+/**
+ * Read GEMINI_API_KEY from `.env` via Obsidian's vault adapter.
+ * Missing `.env` (ENOENT) degrades silently to ""; unexpected read failures warn.
+ */
+export async function readGeminiApiKeyFromVault(app: {
+  vault?: { adapter?: { read?: (path: string) => Promise<string> } };
+}): Promise<string> {
+  try {
+    const envContent = await app?.vault?.adapter?.read?.('.env');
+    if (typeof envContent !== 'string') return '';
+    return parseGeminiApiKey(envContent);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    const message = err instanceof Error ? err.message : String(err);
+    if (code !== 'ENOENT' && !/ENOENT/i.test(message)) {
+      console.warn(`gemini: failed to read .env — ${message}`);
+    }
+    return '';
+  }
+}

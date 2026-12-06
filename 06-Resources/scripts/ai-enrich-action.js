@@ -208,6 +208,28 @@ async function callGeminiJson(apiKey, systemPrompt, userPrompt, label, temperatu
   console.warn(`${label}: all models failed \u2014 ${formatGeminiFailure(failure)}`);
   return { success: false, failure };
 }
+function parseGeminiApiKey(envContent) {
+  const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
+  if (match && !match[1].includes("your_gemini")) {
+    return match[1].trim();
+  }
+  return "";
+}
+async function readGeminiApiKeyFromVault(app) {
+  try {
+    const envContent = await app?.vault?.adapter?.read?.(".env");
+    if (typeof envContent !== "string")
+      return "";
+    return parseGeminiApiKey(envContent);
+  } catch (err) {
+    const code = err?.code;
+    const message = err instanceof Error ? err.message : String(err);
+    if (code !== "ENOENT" && !/ENOENT/i.test(message)) {
+      console.warn(`gemini: failed to read .env \u2014 ${message}`);
+    }
+    return "";
+  }
+}
 
 // 06-Resources/scripts/src/lib/markdown.ts
 function readFrontmatterValue(content, key) {
@@ -441,14 +463,7 @@ async function enrichConceptNote(app, file) {
   const snapshot = await app.vault.read(file);
   const conceptName = file.basename;
   new Notice(`\u{1F916} Analyzing & enriching Concept: "${conceptName}"...`);
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes("your_gemini"))
-      geminiApiKey = match[1].trim();
-  } catch (e) {
-  }
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
   if (!geminiApiKey) {
     new Notice("\u26A0\uFE0F GEMINI_API_KEY missing in .env!");
     return;
@@ -567,14 +582,7 @@ async function enrichDevNote(app, file) {
   const snapshot = await app.vault.read(file);
   const noteTitle = file.basename;
   new Notice(`\u{1F916} Analyzing & enriching Dev Note: "${noteTitle}"...`);
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes("your_gemini"))
-      geminiApiKey = match[1].trim();
-  } catch (e) {
-  }
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
   if (!geminiApiKey) {
     new Notice("\u26A0\uFE0F GEMINI_API_KEY missing in .env!");
     return;
@@ -689,14 +697,7 @@ async function enrichLearningNote(app, file) {
   const snapshot = await app.vault.read(file);
   const noteTitle = file.basename;
   new Notice(`\u{1F916} Analyzing & enriching Learning Note: "${noteTitle}"...`);
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes("your_gemini"))
-      geminiApiKey = match[1].trim();
-  } catch (e) {
-  }
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
   if (!geminiApiKey) {
     new Notice("\u26A0\uFE0F GEMINI_API_KEY missing in .env!");
     return;
@@ -1335,14 +1336,7 @@ async function enrichDailyNote(app, file) {
   const githubSummary = extractGitHubSummary(gitRows, sections.dailyLog);
   const highPriorityTasks = sections.unfinishedTasks.filter((t) => /#priority\/(p0|p1|high)/i.test(t));
   const lateSession = detectLateSession(sections.dailyLog, gitRows, sections.checkedHabits);
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const geminiMatch = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (geminiMatch && !geminiMatch[1].includes("your_gemini"))
-      geminiApiKey = geminiMatch[1].trim();
-  } catch (e) {
-  }
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
   const noteDate = (file.basename.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || formatDate(/* @__PURE__ */ new Date());
   const yesterdayDate = previousDateStr(noteDate);
   const sleepNum = parseFloat(sleepHours);

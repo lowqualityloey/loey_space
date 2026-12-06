@@ -1,5 +1,5 @@
 import type { App, TFile } from 'obsidian';
-import { callGeminiJson, formatGeminiFailure } from '../gemini';
+import { callGeminiJson, formatGeminiFailure, readGeminiApiKeyFromVault } from '../gemini';
 import { addFrontmatterTag, replaceSectionBody, resolveWikiLinks, degradeUnresolvableLinks, toSingleLine, applyEnrichmentToCurrentContent, formatConflictNotice } from '../markdown';
 
 const DEV_OWNED_SECTIONS = ["## Context", "## Code Explanation", "## Related"];
@@ -52,12 +52,7 @@ export async function enrichDevNote(app: App, file: TFile): Promise<void> {
   new Notice(`🤖 Analyzing & enriching Dev Note: "${noteTitle}"...`);
 
   // 1. Load Gemini API Key
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes("your_gemini")) geminiApiKey = match[1].trim();
-  } catch (e) {}
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
 
   if (!geminiApiKey) {
     new Notice("⚠️ GEMINI_API_KEY missing in .env!");

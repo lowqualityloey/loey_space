@@ -1,6 +1,6 @@
 import type { App, TFile } from 'obsidian';
 import type { QuickAddParams } from './types';
-import { parseGeminiError, formatGeminiFailure, type GeminiFailure } from './lib/gemini';
+import { parseGeminiError, formatGeminiFailure, readGeminiApiKeyFromVault, type GeminiFailure } from './lib/gemini';
 import { stripTaskMetadata } from './lib/markdown';
 import { buildWeeklyWindow, describeCoverage, selectWeeklyNotes } from './lib/weekly-window';
 import {
@@ -34,12 +34,7 @@ async function weeklyAISummary(params?: QuickAddParams): Promise<void> {
   new Notice("🤖 Generating weekly AI summary...");
 
   // 1. Load Gemini API Key from .env
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes("your_gemini")) geminiApiKey = match[1].trim();
-  } catch (e) {}
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
 
   if (!geminiApiKey) {
     new Notice("⚠️ GEMINI_API_KEY missing in .env!");

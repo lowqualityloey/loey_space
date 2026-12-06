@@ -87,6 +87,28 @@ function formatGeminiFailure(failure) {
       return failure.message || "the request failed";
   }
 }
+function parseGeminiApiKey(envContent) {
+  const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
+  if (match && !match[1].includes("your_gemini")) {
+    return match[1].trim();
+  }
+  return "";
+}
+async function readGeminiApiKeyFromVault(app) {
+  try {
+    const envContent = await app?.vault?.adapter?.read?.(".env");
+    if (typeof envContent !== "string")
+      return "";
+    return parseGeminiApiKey(envContent);
+  } catch (err) {
+    const code = err?.code;
+    const message = err instanceof Error ? err.message : String(err);
+    if (code !== "ENOENT" && !/ENOENT/i.test(message)) {
+      console.warn(`gemini: failed to read .env \u2014 ${message}`);
+    }
+    return "";
+  }
+}
 
 // 06-Resources/scripts/src/lib/daily-note.ts
 var DEFAULT_DAILY_NOTES_CONFIG = {
@@ -578,14 +600,7 @@ async function weeklyAISummary(params) {
   const app = params?.app || window.app || globalThis.app;
   const Notice = window.Notice || globalThis.Notice;
   new Notice("\u{1F916} Generating weekly AI summary...");
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const match = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (match && !match[1].includes("your_gemini"))
-      geminiApiKey = match[1].trim();
-  } catch (e) {
-  }
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
   if (!geminiApiKey) {
     new Notice("\u26A0\uFE0F GEMINI_API_KEY missing in .env!");
     return;

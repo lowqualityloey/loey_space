@@ -78,10 +78,7 @@ function formatTimestamp(d) {
 }
 function copyDirRecursive(srcDir, destDir, relPrefix, recorded) {
   fs.mkdirSync(destDir, { recursive: true, mode: 448 });
-  try {
-    fs.chmodSync(destDir, 448);
-  } catch (_) {
-  }
+  bestEffortChmod(destDir, 448);
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const srcAbs = path.join(srcDir, entry.name);
@@ -91,10 +88,7 @@ function copyDirRecursive(srcDir, destDir, relPrefix, recorded) {
       copyDirRecursive(srcAbs, destAbs, rel, recorded);
     } else if (entry.isFile()) {
       fs.copyFileSync(srcAbs, destAbs);
-      try {
-        fs.chmodSync(destAbs, 384);
-      } catch (_) {
-      }
+      bestEffortChmod(destAbs, 384);
       recorded.push(rel);
     }
   }
@@ -112,15 +106,9 @@ function copyPluginRuntimeSettings(root, ownerStateDir, recorded) {
       const rel = `.obsidian/plugins/${entry.name}/data.json`;
       const dataDest = path.join(ownerStateDir, rel);
       fs.mkdirSync(path.dirname(dataDest), { recursive: true, mode: 448 });
-      try {
-        fs.chmodSync(path.dirname(dataDest), 448);
-      } catch (_) {
-      }
+      bestEffortChmod(path.dirname(dataDest), 448);
       fs.copyFileSync(dataSrc, dataDest);
-      try {
-        fs.chmodSync(dataDest, 384);
-      } catch (_) {
-      }
+      bestEffortChmod(dataDest, 384);
       recorded.push(`owner-state/${rel}`);
     }
   }
@@ -279,6 +267,16 @@ function candidateSnapshotName(baseTimestamp, now, attempt) {
     return `snapshot-${baseTimestamp}-${ms}`;
   return `snapshot-${baseTimestamp}-${ms}-${attempt - 2}`;
 }
+function bestEffortChmod(targetPath, mode) {
+  try {
+    fs.chmodSync(targetPath, mode);
+  } catch (error) {
+    const code = error?.code;
+    if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EINVAL") {
+      console.warn(`backup-vault: chmod(${targetPath}) skipped \u2014 ${String(error)}`);
+    }
+  }
+}
 function reserveAndPublish(backupRoot, stagingDir, baseTimestamp, now) {
   const limit = 200;
   for (let attempt = 1; attempt <= limit; attempt += 1) {
@@ -297,7 +295,11 @@ function reserveAndPublish(backupRoot, stagingDir, baseTimestamp, now) {
     } catch (error) {
       try {
         fs.rmdirSync(dir);
-      } catch (_) {
+      } catch (rmError) {
+        const code = rmError?.code;
+        if (code !== "ENOENT") {
+          console.warn(`backup-vault: rollback rmdir(${dir}) failed \u2014 ${String(rmError)}`);
+        }
       }
       throw error;
     }
@@ -309,10 +311,7 @@ function backupVault(root, options = {}) {
   const backupRoot = options.backupRoot ?? path.join(os.homedir(), ".loey_backups");
   const gitBin = options.gitExecutable ?? "git";
   fs.mkdirSync(backupRoot, { recursive: true, mode: 448 });
-  try {
-    fs.chmodSync(backupRoot, 448);
-  } catch (_) {
-  }
+  bestEffortChmod(backupRoot, 448);
   const baseTimestamp = formatTimestamp(now);
   let snapshotName = `snapshot-${baseTimestamp}`;
   let snapshotDir = path.join(backupRoot, snapshotName);
@@ -331,10 +330,7 @@ function backupVault(root, options = {}) {
     `.${snapshotName}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
   );
   fs.mkdirSync(stagingDir, { recursive: true, mode: 448 });
-  try {
-    fs.chmodSync(stagingDir, 448);
-  } catch (_) {
-  }
+  bestEffortChmod(stagingDir, 448);
   const recordedRelPaths = [];
   try {
     let hasGitBundle = false;
@@ -358,10 +354,7 @@ function backupVault(root, options = {}) {
           stdio: ["ignore", "ignore", "ignore"]
         });
         if (fs.existsSync(bundleAbs)) {
-          try {
-            fs.chmodSync(bundleAbs, 384);
-          } catch (_) {
-          }
+          bestEffortChmod(bundleAbs, 384);
           hasGitBundle = true;
           gitBundleStatus = "included";
           recordedRelPaths.push(bundleRel);
@@ -374,24 +367,15 @@ function backupVault(root, options = {}) {
     }
     const ownerStateDir = path.join(stagingDir, "owner-state");
     fs.mkdirSync(ownerStateDir, { recursive: true, mode: 448 });
-    try {
-      fs.chmodSync(ownerStateDir, 448);
-    } catch (_) {
-    }
+    bestEffortChmod(ownerStateDir, 448);
     for (const file of [...OWNER_FILES, ...EXTRA_FILES]) {
       const srcAbs = path.join(root, file);
       if (fs.existsSync(srcAbs) && fs.statSync(srcAbs).isFile()) {
         const destAbs = path.join(ownerStateDir, file);
         fs.mkdirSync(path.dirname(destAbs), { recursive: true, mode: 448 });
-        try {
-          fs.chmodSync(path.dirname(destAbs), 448);
-        } catch (_) {
-        }
+        bestEffortChmod(path.dirname(destAbs), 448);
         fs.copyFileSync(srcAbs, destAbs);
-        try {
-          fs.chmodSync(destAbs, 384);
-        } catch (_) {
-        }
+        bestEffortChmod(destAbs, 384);
         recordedRelPaths.push(`owner-state/${file}`);
       }
     }
@@ -409,10 +393,7 @@ function backupVault(root, options = {}) {
       buildRestoreInstructions(snapshotName, gitBundleStatus),
       { encoding: "utf8", mode: 384 }
     );
-    try {
-      fs.chmodSync(restoreAbs, 384);
-    } catch (_) {
-    }
+    bestEffortChmod(restoreAbs, 384);
     recordedRelPaths.push(restoreRel);
     const entries = recordedRelPaths.sort().map((relPath) => {
       const abs = path.join(stagingDir, relPath);
@@ -432,10 +413,7 @@ function backupVault(root, options = {}) {
     };
     const manifestAbs = path.join(stagingDir, "manifest.json");
     fs.writeFileSync(manifestAbs, JSON.stringify(manifest, null, 2), { encoding: "utf8", mode: 384 });
-    try {
-      fs.chmodSync(manifestAbs, 384);
-    } catch (_) {
-    }
+    bestEffortChmod(manifestAbs, 384);
     const verified = verifySnapshotIntegrity(stagingDir);
     if (!verified) {
       throw new Error(`Backup integrity verification failed for staging snapshot`);
@@ -443,10 +421,7 @@ function backupVault(root, options = {}) {
     const published = reserveAndPublish(backupRoot, stagingDir, baseTimestamp, now);
     snapshotName = published.name;
     snapshotDir = published.dir;
-    try {
-      fs.chmodSync(snapshotDir, 448);
-    } catch (_) {
-    }
+    bestEffortChmod(snapshotDir, 448);
     const pruned = gitBundleStatus === "failed" ? [] : pruneSnapshots(backupRoot, options.retention);
     return {
       snapshotDir,

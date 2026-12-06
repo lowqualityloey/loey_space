@@ -1248,7 +1248,10 @@ function vaultLockKey(root) {
   let identity = root;
   try {
     identity = fs.realpathSync(root);
-  } catch (_) {
+  } catch (err) {
+    if (err?.code !== "ENOENT") {
+      console.warn(`[heyloey] realpath(${root}) failed \u2014 ${String(err)}`);
+    }
   }
   return crypto.createHash("sha1").update(identity).digest("hex").slice(0, 20);
 }
@@ -1272,7 +1275,10 @@ function flockBinPath() {
     const p = (0, import_child_process.execSync)("command -v flock 2>/dev/null", { encoding: "utf8", shell: "/bin/sh" }).trim();
     if (p)
       _flockBin = p;
-  } catch (_) {
+  } catch (err) {
+    if (typeof err?.status !== "number") {
+      console.warn(`[heyloey] flock probe error \u2014 ${String(err)}`);
+    }
   }
   return _flockBin;
 }
@@ -1330,7 +1336,9 @@ function atomicWriteFileSync(filePath, content) {
   let targetMode = null;
   try {
     targetMode = fs.statSync(filePath).mode & 511;
-  } catch (_) {
+  } catch (err) {
+    if (err?.code !== "ENOENT")
+      throw err;
   }
   if (targetMode !== null) {
     fs.accessSync(filePath, fs.constants.W_OK);
@@ -1345,7 +1353,10 @@ function atomicWriteFileSync(filePath, content) {
     if (targetMode !== null) {
       try {
         fs.chmodSync(tmp, targetMode);
-      } catch (_) {
+      } catch (chmodErr) {
+        if (chmodErr?.code !== "EPERM" && chmodErr?.code !== "ENOTSUP" && chmodErr?.code !== "EINVAL") {
+          console.warn(`[heyloey] chmod(${tmp}) skipped \u2014 ${String(chmodErr)}`);
+        }
       }
     }
     fs.renameSync(tmp, filePath);
@@ -1353,13 +1364,19 @@ function atomicWriteFileSync(filePath, content) {
     if (fd !== null) {
       try {
         fs.closeSync(fd);
-      } catch (_) {
+      } catch (closeErr) {
+        if (closeErr?.code !== "EBADF") {
+          console.warn(`[heyloey] closeSync rollback warning \u2014 ${String(closeErr)}`);
+        }
       }
     }
     try {
       if (fs.existsSync(tmp))
         fs.unlinkSync(tmp);
-    } catch (_) {
+    } catch (unlinkErr) {
+      if (unlinkErr?.code !== "ENOENT") {
+        console.warn(`[heyloey] unlinkSync(${tmp}) rollback warning \u2014 ${String(unlinkErr)}`);
+      }
     }
     throw e;
   }
@@ -1373,7 +1390,9 @@ function runUnderKernelLock(root) {
   const p = kernelLockPath(root);
   try {
     fs.mkdirSync(path.dirname(p), { recursive: true });
-  } catch (_) {
+  } catch (err) {
+    if (err?.code !== "EEXIST")
+      throw err;
   }
   const timeoutMs = Number(process.env.LOEY_LOCK_TIMEOUT_MS || 15e3);
   const secs = Math.max(1, Math.ceil(timeoutMs / 1e3));
@@ -1408,7 +1427,10 @@ function runUnderKernelLock(root) {
     } catch (_) {
       try {
         child.kill(sig);
-      } catch (__) {
+      } catch (killErr) {
+        if (killErr?.code !== "ESRCH") {
+          console.warn(`[heyloey] signal forward(${sig}) failed \u2014 ${String(killErr)}`);
+        }
       }
     }
   };

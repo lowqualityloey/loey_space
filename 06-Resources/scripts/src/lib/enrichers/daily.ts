@@ -1,5 +1,5 @@
 import type { App, TFile } from 'obsidian';
-import { callGeminiJson, formatGeminiFailure } from '../gemini';
+import { callGeminiJson, formatGeminiFailure, readGeminiApiKeyFromVault } from '../gemini';
 import { LOG_AREA_HEADINGS } from '../daily-log-time';
 import {
   readFrontmatterValue,
@@ -704,12 +704,7 @@ export async function enrichDailyNote(app: App, file: TFile): Promise<void> {
   const lateSession = detectLateSession(sections.dailyLog, gitRows, sections.checkedHabits);
 
   // 6. Load Gemini API Key from .env
-  let geminiApiKey = "";
-  try {
-    const envContent = await app.vault.adapter.read(".env");
-    const geminiMatch = envContent.match(/GEMINI_API_KEY\s*=\s*([^\s]+)/);
-    if (geminiMatch && !geminiMatch[1].includes("your_gemini")) geminiApiKey = geminiMatch[1].trim();
-  } catch (e) {}
+  const geminiApiKey = await readGeminiApiKeyFromVault(app);
 
   const noteDate = (file.basename.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || formatDate(new Date());
   const yesterdayDate = previousDateStr(noteDate);
