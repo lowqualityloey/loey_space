@@ -185,6 +185,30 @@ test('failing native verification cannot create a readiness receipt', (t) => {
   assert.equal(fs.readFileSync(f.handoff, 'utf8'), '### Latest Updates\n');
 });
 
+test('--enable strips exported LOEY_SPACE_DIR and LOEY_VAULT_ROOT from nested verification suites', (t) => {
+  const f = fixture(t);
+  fs.unlinkSync(path.join(f.vault, '.github-milestone-reconciliation.ready.json'));
+  const checkScript = [
+    'import test from "node:test";',
+    'import assert from "node:assert/strict";',
+    'test("verification env omits exported vault overrides", () => {',
+    '  assert.equal(process.env.LOEY_SPACE_DIR, undefined);',
+    '  assert.equal(process.env.LOEY_VAULT_ROOT, undefined);',
+    '});',
+  ].join('\n') + '\n';
+  for (const name of ['github-milestone-reconciliation', 'github-milestone-lock-integration', 'post-commit-hook']) {
+    fs.writeFileSync(path.join(f.vault, '06-Resources/scripts/tests', name + '.test.mjs'), checkScript);
+  }
+  const result = spawnSync(process.execPath, [f.driver, '--root', f.vault, '--enable'], {
+    cwd: f.vault,
+    env: { ...f.env, LOEY_SPACE_DIR: '/sentinel/exported-space', LOEY_VAULT_ROOT: '/sentinel/exported-vault' },
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(fs.existsSync(path.join(f.vault, '.github-milestone-reconciliation.ready.json')), true);
+});
+
 function discoveryFixture(t) {
   const f = fixture(t);
   const put = (relative, content) => {

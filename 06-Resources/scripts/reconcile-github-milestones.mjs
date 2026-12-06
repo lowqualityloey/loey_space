@@ -286,6 +286,8 @@ function verifySource(root) {
   // exit 0, which would record readiness for tests that never executed.
   const verificationEnv = { ...process.env, LOEY_SPACE_SYNTHETIC: '0' };
   delete verificationEnv.NODE_TEST_CONTEXT;
+  delete verificationEnv.LOEY_SPACE_DIR;
+  delete verificationEnv.LOEY_VAULT_ROOT;
   execFileSync(process.execPath, ['--test', ...VERIFICATION_FILES.filter((relative) => relative.endsWith('.test.mjs'))], {
     cwd: root, stdio: 'inherit', timeout: 180000,
     env: verificationEnv
