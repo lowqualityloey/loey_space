@@ -1708,10 +1708,11 @@ test("an orphan temporary file is ignored while a real record still replays", (t
 test("SIGKILL during a drain leaves every migrated record for the next run", async (t) => {
   const repo = makeVaultRepo(t);
   activate(repo);
+  const today = aucklandToday();
   const backlog = [
-    ["2026-12-04 21:10", "2026-12-05 10:10", "Backlog one survives"],
-    ["2026-12-04 21:11", "2026-12-05 10:11", "Backlog two survives"],
-    ["2026-12-04 21:12", "2026-12-05 10:12", "Backlog three survives"],
+    ["2026-12-04 21:10", `${today} 10:10`, "Backlog one survives"],
+    ["2026-12-04 21:11", `${today} 10:11`, "Backlog two survives"],
+    ["2026-12-04 21:12", `${today} 10:12`, "Backlog three survives"],
   ];
   seedLegacyQueue(repo, backlog);
   assert.equal(
