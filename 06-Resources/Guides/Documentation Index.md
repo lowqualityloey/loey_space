@@ -1,6 +1,6 @@
 ---
 created: 2026-10-12
-updated: 2026-11-24
+updated: 2026-12-06
 type: guide
 status: active
 area: resources
@@ -39,10 +39,9 @@ This index groups the vault guides by what you want to accomplish. All links use
 - [Maintenance & Troubleshooting](Maintenance%20&%20Troubleshooting.md): Common errors as symptom, action and expected result, plus the read-only versus mutating command reference and the maintenance schedule.
 - [Git Hooks Guide](Git%20Hooks%20Guide.md): Activating the repository's Git hooks, the pre-push UTC timezone gate, the commit trailer that opts a commit into milestone logging, timeout settings, coordination between concurrent runs, duplicate handling, and partial-write recovery.
 - [GitHub Milestone Reconciliation](GitHub%20Milestone%20Reconciliation.md): Recovering merged PR milestones into both the daily log and handoff independently of the agent environment, with repository configuration, verified receipts and scheduling.
-- [DSH Plugin Update and Memory Guard Playbook](../../03-Dev/DSH%20Plugin%20Update%20and%20Memory%20Guard%20Playbook.md): Pre-update safety checks, profile backup, and recovery workflow for DeepSeek Harness Web plugin updates and memory preservation.
 - [Vault Security Policy](Vault%20Security%20Policy.md): Storage rules for sensitive information, `.gitignore` boundaries, and the pre-commit secret scanner.
 - [Tagging & Properties](Tagging%20&%20Properties.md): The frontmatter schema, required properties by note type, and tag naming conventions.
-- [Plugin Ownership](Plugin%20Ownership.md): Provenance of custom-built plugins (`homepulse` and `kanban-status-sync`) and instructions for reapplying patches after updates.
+- [Plugin Ownership](Plugin%20Ownership.md): Provenance of locally built and patched plugins (`homepulse`, `homepulse-loey-enhancer`, and `kanban-status-sync`) and instructions for maintaining them across updates.
 - [CONTRIBUTING](CONTRIBUTING.md): Scope for public contributions, test mocking in Node without Obsidian, and pull request guidelines.
 
 ## Technical Records

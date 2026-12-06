@@ -1,6 +1,6 @@
 ---
 created: 2026-10-12
-updated: 2026-10-31
+updated: 2026-12-06
 type: guide
 status: active
 area: resources
@@ -35,13 +35,15 @@ How to get from a fresh clone to a working vault. Most of the time is spent in O
    npm run init:vault                # create what is missing
    ```
    It creates only files that do not exist, so run it as often as you like; it will never overwrite something you have written. If you would rather not use Node, create the same four records by hand: copy `memory.template.md`, `handoff.template.md` and `profile.template.md` from `06-Resources/scaffold/` to `memory.md`, `handoff.md` and `00-Private/SOUL.md` at the vault root, and write `00-Inbox/quick-capture-dump.md` yourself. There is no template for the dump — the initializer generates it — so give it a frontmatter block (`type: capture`, `status: active`, `area: inbox`) and the `## ✅ Triaged` heading the triage sweep files captures below.
-3. **Enable community plugins.** In **Settings → Community plugins**, turn community plugins on, confirm **Auto-update plugins is OFF** (two plugins here are local builds), and make sure the nine plugins the workflows need are enabled: **QuickAdd**, **Templater**, **Dataview**, **Calendar**, **Kanban**, **Kanban Status Sync**, **HomePulse**, **Activity History** and **Custom Attachment Location**. The clone enables more than that; [Setup & Configuration](Setup%20&%20Configuration.md) names the required nine separately from the optional rest, so reconcile against its table rather than against whichever list you read first. The first time the vault opens, **HomePulse also runs a short 4-step setup wizard** (homepage name, project folder, areas folder, widgets) before the dashboard exists. Complete all four steps: the wizard has **Back**, **Next** and **Finish**, no Skip, and closing it early leaves HomePulse uninitialized, so it reopens.
+3. **Enable community plugins.** In **Settings → Community plugins**, turn community plugins on, confirm **Auto-update plugins is OFF** (three plugins here are local builds), and make sure the ten plugins the workflows need are enabled: **QuickAdd**, **Templater**, **Dataview**, **Calendar**, **Kanban**, **Kanban Status Sync**, **HomePulse**, **HomePulse Loey Enhancer**, **Activity History** and **Custom Attachment Location**. The clone enables more than that; [Setup & Configuration](Setup%20&%20Configuration.md) names the required ten separately from the optional rest, so reconcile against its table rather than against whichever list you read first. The first time the vault opens, **HomePulse also runs a short 4-step setup wizard** (homepage name, project folder `02-Projects`, areas folder `06-Resources/Areas`, widgets) before the dashboard exists. Complete all four steps: the wizard has **Back**, **Next** and **Finish**, no Skip, and closing it early leaves HomePulse uninitialized, so it reopens.
 4. **Configure Templater.** In **Settings → Templater**, set **Template folder location** to `99-Templates`, turn **Trigger Templater on new file creation** on, leave **User script folder** empty, and leave **Enable system commands** off.
 5. **Register the QuickAdd actions.** In **Settings → QuickAdd → Manage Macros**, create a macro for each script below, then add each one as a choice under **Add Choice → Macro**:
    - **Quick Capture** → `06-Resources/scripts/quick-capture-action.js`
    - **Triage Sweep** → `06-Resources/scripts/triage-sweep.js`
    - **Weekly Review** → `06-Resources/scripts/weekly-ai-summary.js`
    - **AI Enrich Note** → `06-Resources/scripts/ai-enrich-action.js`
+   - **Complete Open Task** → `06-Resources/scripts/complete-task-action.js`
+   - **Backup Vault Snapshot** → `06-Resources/scripts/backup-vault-action.js`
    - **Create Daily Note** (optional) → a template choice pointing at `99-Templates/Daily`. The core **Daily notes: Open today's daily note** command covers this.
 
    [Setup & Configuration](Setup%20&%20Configuration.md) gives the choice IDs that the tracked hotkeys expect. The hotkeys are bound to IDs, not names, so an action recreated under a different ID leaves its documented shortcut dead.

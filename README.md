@@ -1,97 +1,113 @@
-# loey_space
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="loey_space — Plain-Markdown Obsidian second brain with HomePulse telemetry, Kanban-to-daily task sync, and flock-safe AI agent memory">
+</p>
 
-## What loey_space is
+<p align="center">
+  <img src="./assets/readme/homepulse-dashboard.jpg" width="100%" alt="Live Obsidian HomePulse dashboard in loey_space showing 12-hour AM/PM clock, Knowledge Profile metrics, six daily habits, Pomodoro timer, Execution Pulse, Tech Tree areas, priority-sorted Open Tasks, System QuickAdd actions, and vault graph view">
+</p>
 
-loey_space is a personal knowledge system built inside [Obsidian](https://obsidian.md). Daily notes, project boards, habit tracking and an inbox are plain Markdown files, so everything stays readable on your own machine without a proprietary database.
+`loey_space` is a personal knowledge and execution system built inside [Obsidian](https://obsidian.md). Daily notes, project Kanban boards, habit logs, engineering runbooks, and quick captures are plain Markdown files—readable offline on your own machine with no proprietary database.
 
-Six core pillars sit on top of plain Markdown:
+> [!NOTE]
+> Everything except the optional Gemini synthesis commands works completely offline without an API key.
 
-- **A dashboard and habits.** HomePulse shows active tasks, recent notes and six daily habits, and syncs them with today's daily note.
-- **Projects that stay honest.** Cards live on project Kanban boards; dragging a card between lanes updates its checkbox marker, that marker mirrors into the daily note, and unfinished tasks roll forward to the next morning without being counted twice.
-- **Fast capture, one triage pass.** Thoughts land in `00-Inbox/quick-capture-dump.md`, you tag them for a destination (`#do`, `#dev`, `#concept`), and one command files the batch.
-- **Engineering runbooks & procedural memory.** Reusable patterns, scripts, and debugging fixes live in `03-Dev/`, indexed via `heyloey learn` and mapped to dev hubs.
-- **Autonomous multi-agent integration.** External AI coding agents (Claude Code, Google Antigravity, OpenCode, DeepSeek Harness) connect via the deterministic `heyloey` CLI or the `loey-space` Model Context Protocol (MCP) server. Mutations use Linux `flock` kernel serialization so concurrent agents never corrupt daily notes or handoffs.
-- **Optional AI synthesis.** With a Gemini API key, scripts can draft end-of-day summaries, distil reusable snippets, or generate a weekly review. Every other feature works offline without a key.
+## Why `loey_space`
 
-## Vault Architecture (PARA+)
+- **Live command dashboard without lock-in.** HomePulse surfaces active tasks, recent files, six daily habits, Pomodoro focus, and a Tech Tree backed by tracked area hubs (`06-Resources/Areas/`). A local companion plugin (`homepulse-loey-enhancer`) adds a 12-hour AM/PM clock and priority-sorted `In Progress → To Do → Backlog` Open Tasks without modifying vendored upstream code.
+- **Projects and daily notes stay in sync.** Moving a card across lanes on a project Kanban board updates its checkbox marker via `kanban-status-sync`, mirrors active work into today's daily note, and rolls unfinished tasks forward the next morning without double-counting.
+- **One capture dump, one triage sweep.** Fleeting thoughts land in `00-Inbox/quick-capture-dump.md` from desktop or mobile, get tagged with destination tokens (`#do`, `#dev`, `#concept`, `#learn`, `#project`), and file into the right folders in one batch.
+- **Deterministic multi-agent memory.** External AI coding agents connect through the `heyloey` CLI or `loey-space` MCP server instead of editing Markdown directly. Writes serialize on Linux `flock` so concurrent sessions cannot clobber daily notes or `handoff.md`.
+- **Optional Gemini synthesis.** With a local `GEMINI_API_KEY`, scripts draft end-of-day summaries, enrich notes, distill evergreen concepts, and generate weekly reviews.
 
-The vault organizes personal knowledge into numbered lifecycle directories:
+## How it works
 
-| Folder | Name | Purpose | Git Status |
-| :--- | :--- | :--- | :--- |
-| `00-Inbox/` | Fast Capture | Raw thought dumps (`quick-capture-dump.md`) awaiting triage | Private (ignored) |
-| `00-Private/` | Private Soul & Keys | Vault persona instructions (`SOUL.md`), private profiles | Private (ignored) |
-| `01-Daily/` | Daily Journal & Milestones | Chronological daily notes (`YYYY-MM/YYYY-MM-DD.md`) with habits & logs | Private (ignored) |
-| `02-Projects/` | Active Projects | Dedicated project folders, specifications, and Kanban boards | Private (ignored) |
-| `03-Dev/` | Engineering & Runbooks | Reusable code patterns, troubleshooting playbooks, and dev runbooks | Tracked / Private |
-| `04-Areas/` | Areas of Responsibility | Long-term operational standards and domain responsibilities | Private (ignored) |
-| `05-Personal/` | Personal Knowledge | Health, finances, fitness, and personal life management | Private (ignored) |
-| `06-Resources/` | Reference & Scripts | Automation scripts, operator guides, and static resources | Tracked |
-| `07-Reviews/` | Periodic Reviews | Weekly/monthly retrospectives and habit completion analytics | Private (ignored) |
-| `08-Concepts/` | Evergreen Knowledge | Atomic, synthesised conceptual notes and mental models | Private (ignored) |
-| `99-Attachments/` | Media & Attachments | Central attachment folder partitioned by monthly subfolders (`YYYY-MM`) | Private (ignored) |
-| `99-Templates/` | Canonical Templates | Scaffolding templates for daily notes, projects, and concepts | Tracked |
+<p align="center">
+  <img src="./assets/readme/system-flow.svg" width="100%" alt="Four-stage loey_space workflow: Capture via QuickAdd and Inbox, Organize via Kanban and PARA+, Automate via heyloey CLI and MCP with flock locking, and Surface via HomePulse and optional Gemini AI">
+</p>
 
-## Public and private
+### Vault architecture (PARA+)
 
-The boundary is deliberate:
+Every numbered folder has a tracked `_*.md` Map of Content (MOC) dashboard while your personal notes stay git-ignored:
+
+| Folder | Role | Git status |
+| :--- | :--- | :--- |
+| `00-Inbox/` | Rapid captures (`quick-capture-dump.md`) awaiting triage | Ignored (`_Inbox MOC.md`, `_Triage MOC.md` tracked) |
+| `00-Private/` | Owner-only persona (`SOUL.md`) and private context | Ignored (declared private) |
+| `01-Daily/` | Daily notes (`YYYY-MM/YYYY-MM-DD.md`), habits, logs, `Tasks Kanban.md` | Ignored (`_Daily MOC.md`, `_Tasks MOC.md` tracked) |
+| `02-Projects/` | Active project hubs, specs, and per-project Kanban boards | Ignored (`_Projects MOC.md` tracked) |
+| `03-Dev/` | Engineering runbooks, snippets, and debugging patterns (`heyloey learn`) | Ignored (`_Dev MOC.md` tracked) |
+| `04-Learning/` | Study notes, courses, and books (30-day review cycle) | Ignored (`_Learning MOC.md` tracked) |
+| `05-Personal/` | Life administration, health, and personal goals | Ignored (`_Personal MOC.md` tracked) |
+| `06-Resources/` | Tracked `Areas/` (Tech Tree hubs), `Guides/`, `scripts/`, `scaffold/`, clipper presets | Tracked |
+| `07-Reviews/` | Weekly/monthly retrospectives and `Habit Analytics Dashboard.md` | Ignored (MOC & Habit Dashboard tracked) |
+| `08-Concepts/` | Atomic evergreen concepts and mental models (90-day review cycle) | Ignored (`_Concepts MOC.md` tracked) |
+| `99-Attachments/` | Monthly media subfolders (`YYYY-MM/`) | Ignored (`_Attachments MOC.md` tracked) |
+| `99-Templates/` | Canonical Templater blueprints for notes and boards | Tracked |
+
+### Public system vs. private journal
 
 | Ships with the repository | Stays on your machine only |
 | :--- | :--- |
-| Scripts, templates, bundled plugins, documentation and the `.githooks/` guards | `01-Daily/`, `02-Projects/`, `05-Personal/` and the other numbered content folders |
-| Empty starting templates for the assistant records | `memory.md`, `handoff.md`, `00-Private/` |
-| `.env.example`, which lists variable names | `.env`, which holds your real keys |
+| Scripts, templates, local plugins, CSS snippets, guides, and `.githooks/` guards | Notes under `00-Inbox/` through `08-Concepts/` and `99-Attachments/` |
+| Empty starter templates in `06-Resources/scaffold/` | `memory.md`, `handoff.md`, `00-Private/` |
+| `.env.example` (variable names only) | `.env`, `.secrets/`, and per-plugin `data.json` state |
 
-Your notes are git-ignored, so a clone is a working system rather than somebody's journal. Real API keys belong in `.env` and never in a Markdown file, not even a private one. [Vault Security Policy](06-Resources/Guides/Vault%20Security%20Policy.md) covers the storage rules and the pre-commit scanner that enforces part of them.
+> [!IMPORTANT]
+> Never store real API keys or tokens in any Markdown note—even a private one. Keep credentials in `.env` (git-ignored) and review [Vault Security Policy](06-Resources/Guides/Vault%20Security%20Policy.md).
 
 ## Getting started
 
 ```bash
 git clone https://github.com/lowqualityloey/loey_space.git
 cd loey_space
+npm run init:vault
 ```
 
-Then, in order:
+Then finish setup inside Obsidian:
 
-1. **Open and trust.** In Obsidian choose **Open folder as vault** and select the clone. Choose **Trust author and enable plugins**, because Restricted Mode leaves every community plugin off.
-2. **Create your records.** `npm run init:vault` writes `memory.md`, `handoff.md`, `00-Private/SOUL.md` and `00-Inbox/quick-capture-dump.md` if they are missing, and never overwrites a file that exists. Without Node, copy the three templates from `06-Resources/scaffold/` and write the dump by hand — [Onboarding](06-Resources/Guides/Onboarding.md) has the details.
-3. **Enable the plugins, then finish the HomePulse wizard.** Confirm **Auto-update plugins: OFF** first, then complete the four-step HomePulse setup that runs the first time the vault opens.
-4. **Configure Templater and QuickAdd.** Use the exact action names and choice IDs in [Setup & Configuration](06-Resources/Guides/Setup%20&%20Configuration.md): the tracked hotkeys are bound to choice IDs, so recreating an action under a new ID leaves its documented shortcut dead.
-5. **Add an API key if you want the AI features.** `cp .env.example .env`, then paste a key from [Google AI Studio](https://aistudio.google.com/app/apikey).
-6. **Open today's note.** `Ctrl/Cmd + P` → **Daily notes: Open today's daily note** creates `01-Daily/YYYY-MM/YYYY-MM-DD.md` from the template.
+1. **Open and trust the vault.** In Obsidian select **Open folder as vault** → pick the clone → choose **Trust author and enable plugins** (Restricted Mode disables all community plugins).
+2. **Keep local plugin builds pinned.** In **Settings → Community plugins**, set **Auto-update plugins: OFF** (`homepulse`, `homepulse-loey-enhancer`, and `kanban-status-sync` are local builds) and confirm the 10 required plugins in [Setup & Configuration](06-Resources/Guides/Setup%20&%20Configuration.md) are enabled.
+3. **Complete the HomePulse wizard.** On first launch, finish all four steps (projects folder `02-Projects`, areas folder `06-Resources/Areas`).
+4. **Wire Templater and QuickAdd.** Configure the exact macro names and choice IDs in [Setup & Configuration](06-Resources/Guides/Setup%20&%20Configuration.md) so tracked hotkeys and HomePulse System buttons stay bound.
+5. **Optional AI key.** Copy `.env.example` to `.env` and add a `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/app/apikey).
+6. **Create today's note.** Press `Ctrl/Cmd + P` → **Daily notes: Open today's daily note**, then open **HomePulse: Open Dashboard View**.
 
-[Onboarding](06-Resources/Guides/Onboarding.md) is the same path with the detail behind each step: what every record is for, what the wizard asks, and the checks that no automation can make for you.
+No Node.js? Copy the starter templates manually from `06-Resources/scaffold/`—[Onboarding](06-Resources/Guides/Onboarding.md) walks through every step.
 
-### Optional: the Git hooks
-
-Hooks are inactive until you point Git at them. `pre-commit` blocks a commit that stages a secret-shaped string or a declared private record; `pre-push` blocks a push when the UTC timezone lane fails; `post-commit` records a milestone in today's daily note and `handoff.md`, but only for a commit that opts in with a `HeyLoey-Milestone:` trailer.
+### Activate Git hooks (optional)
 
 ```bash
 git config --local core.hooksPath .githooks
 ```
 
-The [Git Hooks Guide](06-Resources/Guides/Git%20Hooks%20Guide.md) covers activation, permissions, the timeout, coordination and recovery.
+- `pre-commit` (blocking): refuses staged secrets or declared private records.
+- `pre-push` (blocking): runs `npm run test:timezone` under `TZ=UTC` to catch host-clock regressions before CI.
+- `post-commit` (opt-in, fail-open): logs a milestone to today's daily note and `handoff.md` only when a commit message carries a `HeyLoey-Milestone: <summary>` trailer.
 
-### Working with AI Coding Agents (Field Engineer vs. Chief of Staff)
+See [Git Hooks Guide](06-Resources/Guides/Git%20Hooks%20Guide.md) for coordination, timeouts, and recovery.
 
-When developing across external codebases, AI coding assistants operate as **Field Engineers** and must not directly edit vault markdown files. Instead, they interact via the `heyloey` CLI or the `loey-space` MCP server:
-- `heyloey brief`: Fetch an orientation pulse (~400 tokens) with active tasks and habit status.
-- `heyloey context "<query>"`: Locate relevant project hubs and `03-Dev/` runbooks.
-- `heyloey done "<summary>"`: Atomically record a milestone outcome to today's daily log and `handoff.md`.
-- `heyloey learn "<Title>" "<Pattern>"`: Crystallize reusable fixes and engineering patterns into `03-Dev/`.
+### Working with AI coding agents
 
-Inside the vault repository itself, the personal agent (Gemini / Kiwi) acts as the **Vault Curator & Chief of Staff**, managing daily reviews, inbox sweeps, and concept distillation.
+External coding sessions act as **Field Engineers** and use the `heyloey` CLI (or `loey-space` MCP server) rather than editing vault Markdown directly:
 
-## Documentation by goal
+| Command | Purpose |
+| :--- | :--- |
+| `heyloey brief` | Fast orientation pulse (~400 tokens) with active tasks, habits, and alerts |
+| `heyloey context "<query>"` | Route a query to relevant project hubs and `03-Dev/` runbooks |
+| `heyloey done "<summary>"` | Atomically log a milestone to today's daily note and `handoff.md` (`flock`-serialized) |
+| `heyloey learn "<Title>" "<Pattern>"` | Index a reusable fix or engineering runbook in `03-Dev/` |
 
-- **Setting up:** [Onboarding](06-Resources/Guides/Onboarding.md) · [Setup & Configuration](06-Resources/Guides/Setup%20&%20Configuration.md) · [Mobile Workflow Guide](06-Resources/Guides/Mobile%20Workflow%20Guide.md)
-- **Day to day:** [Second Brain Guide](06-Resources/Guides/Second%20Brain%20Guide.md) · [QuickAdd Inbox Optimization Guide](06-Resources/Guides/QuickAdd%20Inbox%20Optimization%20Guide.md)
-- **Assistant and automation:** [Hey Loey Guide](06-Resources/Guides/Hey%20Loey%20Guide.md) · [Git Hooks Guide](06-Resources/Guides/Git%20Hooks%20Guide.md) · [Weekly AI Summary Guide](06-Resources/Guides/Weekly%20AI%20Summary%20Guide.md) · [DSH Guard Playbook](03-Dev/DSH%20Plugin%20Update%20and%20Memory%20Guard%20Playbook.md)
-- **Housekeeping:** [Maintenance & Troubleshooting](06-Resources/Guides/Maintenance%20&%20Troubleshooting.md) · [Tagging & Properties](06-Resources/Guides/Tagging%20&%20Properties.md) · [Plugin Ownership](06-Resources/Guides/Plugin%20Ownership.md)
-- **Security and contributing:** [Vault Security Policy](06-Resources/Guides/Vault%20Security%20Policy.md) · [CONTRIBUTING](06-Resources/Guides/CONTRIBUTING.md) · [Documentation Index](06-Resources/Guides/Documentation%20Index.md)
+Inside the vault itself, the personal assistant operates as **Vault Curator & Chief of Staff** for daily reviews, inbox sweeps, and concept distillation ([Hey Loey Guide](06-Resources/Guides/Hey%20Loey%20Guide.md)).
 
-## Contributing and license
+> [!TIP]
+> Running verification locally? Use `npm run typecheck`, `npm test`, `npm run test:timezone`, `npm run validate-templates`, `npm run audit-links -- --strict`, and `npm run hygiene -- --strict`. On Windows with WSL, install `node_modules/` per platform (`npm ci`)—never share native `esbuild` binaries across OS boundaries.
 
-The system layer — plugins, scripts, templates and documentation — is open to contributions. Personal content in the numbered folders is out of scope for a pull request. [CONTRIBUTING.md](06-Resources/Guides/CONTRIBUTING.md) lists the checks to run first.
+## Documentation
 
-Licensed under the MIT License; see [LICENSE](LICENSE).
+| Goal | Guides |
+| :--- | :--- |
+| **Setup & onboarding** | [Onboarding](06-Resources/Guides/Onboarding.md) · [Setup & Configuration](06-Resources/Guides/Setup%20&%20Configuration.md) · [Mobile Workflow Guide](06-Resources/Guides/Mobile%20Workflow%20Guide.md) |
+| **Daily workflow** | [Second Brain Guide](06-Resources/Guides/Second%20Brain%20Guide.md) · [QuickAdd Inbox Optimization Guide](06-Resources/Guides/QuickAdd%20Inbox%20Optimization%20Guide.md) |
+| **Agents & automation** | [Hey Loey Guide](06-Resources/Guides/Hey%20Loey%20Guide.md) · [Chief of Staff Protocols](06-Resources/Guides/Chief%20of%20Staff%20Protocols.md) · [Git Hooks Guide](06-Resources/Guides/Git%20Hooks%20Guide.md) · [GitHub Milestone Reconciliation](06-Resources/Guides/GitHub%20Milestone%20Reconciliation.md) · [Weekly AI Summary Guide](06-Resources/Guides/Weekly%20AI%20Summary%20Guide.md) |
+| **Maintenance & ownership** | [Maintenance & Troubleshooting](06-Resources/Guides/Maintenance%20&%20Troubleshooting.md) · [Tagging & Properties](06-Resources/Guides/Tagging%20&%20Properties.md) · [Plugin Ownership](06-Resources/Guides/Plugin%20Ownership.md) |
+| **Security & index** | [Vault Security Policy](06-Resources/Guides/Vault%20Security%20Policy.md) · [Documentation Index](06-Resources/Guides/Documentation%20Index.md) |

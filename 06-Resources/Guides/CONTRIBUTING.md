@@ -1,6 +1,6 @@
 ---
 created: 2026-09-01
-updated: 2026-10-31
+updated: 2026-12-06
 type: guide
 status: active
 area: system
@@ -22,7 +22,8 @@ This repository is two things in one: a **reusable Obsidian system** (plugins, s
 | Area | What's useful |
 | :--- | :--- |
 | [`.obsidian/plugins/kanban-status-sync/`](../../.obsidian/plugins/kanban-status-sync/) | Bug fixes, lane-mapping options, tests. Self-contained, ~500 lines, no build step — the best entry point. |
-| [`06-Resources/scripts/src/`](../scripts/src/) | AI enricher, triage sweep, weekly summary, GitHub Kanban sync (TypeScript source). Compiled via `npm run build`. |
+| [`.obsidian/plugins/homepulse-loey-enhancer/`](../../.obsidian/plugins/homepulse-loey-enhancer/) | Local HomePulse companion plugin (`06-Resources/scripts/src/plugins/homepulse-loey-enhancer.ts`): 12h AM/PM clock and priority-sorted Open Tasks. Compiled via `npm run build` (`build-plugins.mjs`). |
+| [`06-Resources/scripts/src/`](../scripts/src/) | AI enricher, triage sweep, weekly summary, QuickAdd task/backup actions, GitHub Kanban sync (TypeScript source). Compiled via `npm run build`. |
 | [`.obsidian/snippets/`](../../.obsidian/snippets/) | Theme and responsiveness fixes, particularly mobile. |
 | [`.githooks/`](../../.githooks/) | Additional credential patterns, fewer false positives. |
 | [`99-Templates/`](../../99-Templates/) | Template improvements that don't assume my personal habits. |
@@ -94,7 +95,7 @@ Node does not provide.
 These commands compile bundles, create or modify notes on disk, or change GitHub state:
 
 ```bash
-# 1. Build single-file CommonJS bundles via esbuild
+# 1. Build single-file CommonJS script bundles (build.mjs) and local plugin bundles (build-plugins.mjs)
 npm run build
 
 # 2. Distill atomic evergreen concepts from articles/notes (creates files in 08-Concepts/)

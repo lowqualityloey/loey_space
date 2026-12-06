@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="310" viewBox="0 0 1200 310"
+     role="img" aria-labelledby="flow-title flow-desc">
+  <title id="flow-title">loey_space System Architecture</title>
+  <desc id="flow-desc">Four-stage plain-Markdown workflow: Capture via QuickAdd and Inbox, Organize via Kanban and PARA+, Automate via heyloey CLI and MCP with flock locking, and Synthesize via HomePulse dashboard and optional Gemini AI.</desc>
+
+  <rect width="1200" height="310" rx="18" fill="#0d1117"/>
+  <rect x="1" y="1" width="1198" height="308" rx="17" fill="none" stroke="#263040" stroke-width="2"/>
+
+  <text x="48" y="46" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600" letter-spacing="1">// HOW IT WORKS — PLAIN MARKDOWN IS THE SOURCE OF TRUTH</text>
+
+  <g id="stage-1" transform="translate(48 72)">
+    <rect width="250" height="172" rx="14" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+    <text x="20" y="34" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">// 01 CAPTURE</text>
+    <text x="20" y="68" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">Inbox &amp; QuickAdd</text>
+    <text x="20" y="102" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">One capture dump file</text>
+    <text x="20" y="128" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">Route with #do #dev</text>
+    <text x="20" y="154" fill="#3fb950" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">triage-sweep.js</text>
+  </g>
+
+  <path d="M 304 158 L 328 158 M 321 151 L 328 158 L 321 165" stroke="#38d9d9" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g id="stage-2" transform="translate(334 72)">
+    <rect width="250" height="172" rx="14" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+    <text x="20" y="34" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">// 02 ORGANIZE</text>
+    <text x="20" y="68" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">Kanban &amp; PARA+</text>
+    <text x="20" y="102" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">Lane drag syncs status</text>
+    <text x="20" y="128" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">Daily note mirror</text>
+    <text x="20" y="154" fill="#3fb950" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">kanban-status-sync</text>
+  </g>
+
+  <path d="M 590 158 L 614 158 M 607 151 L 614 158 L 607 165" stroke="#38d9d9" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g id="stage-3" transform="translate(620 72)">
+    <rect width="250" height="172" rx="14" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+    <text x="20" y="34" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">// 03 AGENTS</text>
+    <text x="20" y="68" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">heyloey CLI &amp; MCP</text>
+    <text x="20" y="102" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">brief · done · learn</text>
+    <text x="20" y="128" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">Opt-in Git hook sync</text>
+    <text x="20" y="154" fill="#3fb950" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">Linux flock locked</text>
+  </g>
+
+  <path d="M 876 158 L 900 158 M 893 151 L 900 158 L 893 165" stroke="#38d9d9" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g id="stage-4" transform="translate(906 72)">
+    <rect width="246" height="172" rx="14" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+    <text x="20" y="34" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">// 04 SURFACE</text>
+    <text x="20" y="68" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="700">HomePulse &amp; AI</text>
+    <text x="20" y="102" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">12h clock + Open Tasks</text>
+    <text x="20" y="128" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">Tech Tree &amp; Habits</text>
+    <text x="20" y="154" fill="#3fb950" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">Optional Gemini AI</text>
+  </g>
+
+  <text x="48" y="282" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18">Public repository ships scripts, plugins, templates &amp; hooks  ·  Personal notes, memory.md, handoff.md &amp; .env stay git-ignored.</text>
+</svg>

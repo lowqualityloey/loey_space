@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="300" viewBox="0 0 1200 300"
+     role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">loey_space — Plain-Markdown Obsidian Second Brain</title>
+  <desc id="hero-desc">Hero header for loey_space showing the HomePulse terminal prompt motif, plain-language value proposition, core capabilities, and a live Obsidian PARA+ vault graph.</desc>
+
+  <rect width="1200" height="300" rx="18" fill="#0d1117"/>
+  <rect x="1" y="1" width="1198" height="298" rx="17" fill="none" stroke="#263040" stroke-width="2"/>
+
+  <g id="title-block" transform="translate(52 46)">
+    <text x="0" y="18" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="0.8">// OBSIDIAN SECOND BRAIN · PLAIN MARKDOWN</text>
+
+    <text x="0" y="84" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="54" font-weight="700">&gt;</text>
+    <text x="48" y="84" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="54" font-weight="700" letter-spacing="1.5">LOEY SPACE</text>
+
+    <text x="0" y="130" fill="#c9d1d9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="400">Local-first knowledge system with HomePulse telemetry,</text>
+    <text x="0" y="160" fill="#c9d1d9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="400">honest Kanban-to-daily sync, and flock-safe AI agent memory.</text>
+
+    <g id="capability-pills" transform="translate(0 186)">
+      <rect x="0" y="0" width="170" height="38" rx="8" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+      <text x="85" y="25" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">PARA+ Vault</text>
+
+      <rect x="184" y="0" width="166" height="38" rx="8" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+      <text x="267" y="25" text-anchor="middle" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">HomePulse UI</text>
+
+      <rect x="364" y="0" width="194" height="38" rx="8" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+      <text x="461" y="25" text-anchor="middle" fill="#3fb950" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">heyloey CLI/MCP</text>
+
+      <rect x="572" y="0" width="136" height="38" rx="8" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+      <text x="640" y="25" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">Offline-1st</text>
+    </g>
+  </g>
+
+  <g id="vault-graph" transform="translate(792 34)">
+    <rect x="0" y="0" width="356" height="232" rx="14" fill="#141b24" stroke="#263040" stroke-width="1.5"/>
+    <text x="20" y="30" fill="#38d9d9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600">// VAULT GRAPH</text>
+    <circle cx="332" cy="24" r="5" fill="#3fb950"/>
+
+    <g id="graph-edges" stroke="#2d3b4e" stroke-width="2" fill="none">
+      <path d="M 178 128 L 76 88"/>
+      <path d="M 178 128 L 278 88"/>
+      <path d="M 178 128 L 76 184"/>
+      <path d="M 178 128 L 278 184"/>
+      <path d="M 76 88 L 278 88" stroke-dasharray="4 4"/>
+      <path d="M 76 184 L 278 184" stroke-dasharray="4 4"/>
+    </g>
+
+    <g id="graph-nodes" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">
+      <circle cx="178" cy="128" r="11" fill="#38d9d9"/>
+      <text x="178" y="160" text-anchor="middle" fill="#e6edf3" font-weight="600">HomePulse</text>
+
+      <circle cx="76" cy="88" r="8" fill="#3fb950"/>
+      <text x="76" y="68" text-anchor="middle" fill="#c9d1d9">01-Daily</text>
+
+      <circle cx="278" cy="88" r="8" fill="#3fb950"/>
+      <text x="278" y="68" text-anchor="middle" fill="#c9d1d9">02-Projects</text>
+
+      <circle cx="76" cy="184" r="8" fill="#38d9d9"/>
+      <text x="76" y="214" text-anchor="middle" fill="#c9d1d9">03-Dev</text>
+
+      <circle cx="278" cy="184" r="8" fill="#3fb950"/>
+      <text x="278" y="214" text-anchor="middle" fill="#c9d1d9">heyloey</text>
+    </g>
+  </g>
+</svg>
