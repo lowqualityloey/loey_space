@@ -1,0 +1,9 @@
+{
+  "id": "homepulse-loey-enhancer",
+  "name": "HomePulse Loey Enhancer",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Companion plugin for HomePulse: 12-hour AM/PM header clock, TaskView-aligned Open Tasks priority sorting (In Progress -> To Do -> Backlog), and System QuickAdd button layout polish.",
+  "author": "loey_space",
+  "isDesktopOnly": false
+}

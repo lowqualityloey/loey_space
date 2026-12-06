@@ -1,0 +1,6 @@
+{
+  "enable12HourClock": true,
+  "enhanceOpenTasks": true,
+  "showBacklog": true,
+  "maxOpenTasks": 30
+}

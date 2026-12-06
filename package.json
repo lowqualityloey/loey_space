@@ -7,7 +7,7 @@
     "heyloey": "06-Resources/scripts/heyloey.js"
   },
   "scripts": {
-    "build": "node build.mjs",
+    "build": "node build.mjs && node build-plugins.mjs",
     "watch": "node build.mjs --watch",
     "check-bundles": "node check-bundle-parity.mjs",
     "typecheck": "tsc --noEmit",
