@@ -2,5 +2,6 @@
   "enable12HourClock": true,
   "enhanceOpenTasks": true,
   "showBacklog": true,
-  "maxOpenTasks": 30
+  "maxOpenTasks": 30,
+  "syncHabitsWithDailyNote": true
 }

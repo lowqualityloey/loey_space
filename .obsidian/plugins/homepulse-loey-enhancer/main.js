@@ -284,13 +284,120 @@ function toggleTaskLineInMarkdown(content, lineNumber, todayIso) {
   lines[idx] = nextLine;
   return lines.join(eol);
 }
+var HABITS_HEADING_RE = /^#{1,6}\s+.*habits?\b/i;
+function normalizeHabitKey(rawText) {
+  return rawText.trim().replace(/^[*_`]+|[*_`]+$/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+function scanHabitsSection(content, onHabitLine) {
+  const lines = content.split(/\r?\n/);
+  let inFrontmatter = false;
+  let fence = null;
+  let inHabitsSection = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (i === 0 && /^---\s*$/.test(line)) {
+      inFrontmatter = true;
+      continue;
+    }
+    if (inFrontmatter) {
+      if (/^---\s*$/.test(line))
+        inFrontmatter = false;
+      continue;
+    }
+    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (fenceMatch && fenceMatch[1][0] === fence.marker && fenceMatch[1].length >= fence.length && fenceMatch[2].trim() === "") {
+        fence = null;
+      }
+      continue;
+    }
+    if (fenceMatch) {
+      fence = { marker: fenceMatch[1][0], length: fenceMatch[1].length };
+      continue;
+    }
+    const headingMatch = /^\s{0,3}(#{1,6}\s+.+?)\s*$/.exec(line);
+    if (headingMatch) {
+      inHabitsSection = HABITS_HEADING_RE.test(headingMatch[1]);
+      continue;
+    }
+    if (inHabitsSection && /^---\s*$/.test(line)) {
+      inHabitsSection = false;
+      continue;
+    }
+    if (!inHabitsSection)
+      continue;
+    const taskMatch = /^([ \t]*[-*+]\s+\[)([ xX])(\][ \t]+(.+))$/.exec(line);
+    if (!taskMatch)
+      continue;
+    const key = normalizeHabitKey(taskMatch[4]);
+    if (key === "")
+      continue;
+    onHabitLine({
+      lineIndex: i,
+      prefix: taskMatch[1],
+      checked: taskMatch[2].toLowerCase() === "x",
+      suffix: taskMatch[3],
+      key
+    });
+  }
+}
+function extractHabitsFromMarkdown(content) {
+  const result = {};
+  scanHabitsSection(content, ({ key, checked }) => {
+    result[key] = checked;
+  });
+  return result;
+}
+function syncHabitsSectionInMarkdown(content, habitStates) {
+  const normalizedTarget = /* @__PURE__ */ new Map();
+  for (const [k, v] of Object.entries(habitStates)) {
+    const key = normalizeHabitKey(k);
+    if (key !== "")
+      normalizedTarget.set(key, Boolean(v));
+  }
+  if (normalizedTarget.size === 0)
+    return null;
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  let changed = false;
+  scanHabitsSection(content, ({ lineIndex, prefix, checked, suffix, key }) => {
+    const target = normalizedTarget.get(key);
+    if (target === void 0 || target === checked)
+      return;
+    lines[lineIndex] = `${prefix}${target ? "x" : " "}${suffix}`;
+    changed = true;
+  });
+  return changed ? lines.join(eol) : null;
+}
+function mergeDailyHabitsIntoCompletions(params) {
+  const { habits, completions, dailyStates, todayIso } = params;
+  const nextCompletions = { ...completions };
+  let changed = false;
+  for (const habit of habits) {
+    const key = normalizeHabitKey(habit);
+    if (key === "" || !Object.prototype.hasOwnProperty.call(dailyStates, key))
+      continue;
+    const compKey = `${habit}|${todayIso}`;
+    const shouldCheck = Boolean(dailyStates[key]);
+    const wasChecked = Boolean(nextCompletions[compKey]);
+    if (shouldCheck && !wasChecked) {
+      nextCompletions[compKey] = true;
+      changed = true;
+    } else if (!shouldCheck && Object.prototype.hasOwnProperty.call(nextCompletions, compKey)) {
+      delete nextCompletions[compKey];
+      changed = true;
+    }
+  }
+  return { nextCompletions, changed };
+}
 
 // 06-Resources/scripts/src/plugins/homepulse-loey-enhancer.ts
 var DEFAULT_SETTINGS = {
   enable12HourClock: true,
   enhanceOpenTasks: true,
   showBacklog: true,
-  maxOpenTasks: 30
+  maxOpenTasks: 30,
+  syncHabitsWithDailyNote: true
 };
 var BUCKET_LABELS = {
   in_progress: "IN PROGRESS",
@@ -318,6 +425,7 @@ var HomePulseLoeyEnhancerPlugin = class extends import_obsidian.Plugin {
     __publicField(this, "clockIntervalId", null);
     __publicField(this, "refreshTimerId", null);
     __publicField(this, "isRenderingTasks", false);
+    __publicField(this, "selfDailyHabitWriteUntil", 0);
   }
   async onload() {
     await this.loadSettings();
@@ -328,10 +436,27 @@ var HomePulseLoeyEnhancerPlugin = class extends import_obsidian.Plugin {
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", () => this.scheduleEnhancement())
     );
-    this.registerEvent(this.app.vault.on("modify", () => this.scheduleEnhancement(200)));
+    this.registerEvent(
+      this.app.vault.on("modify", (file) => {
+        this.scheduleEnhancement(200);
+        if (this.settings.syncHabitsWithDailyNote && file instanceof import_obsidian.TFile && Date.now() > this.selfDailyHabitWriteUntil && file.path === this.getTodayDailyNotePath()) {
+          void this.syncDailyNoteHabitsToHomePulse(file);
+        }
+      })
+    );
     this.registerEvent(this.app.vault.on("create", () => this.scheduleEnhancement(200)));
     this.registerEvent(this.app.vault.on("delete", () => this.scheduleEnhancement(200)));
     this.registerEvent(this.app.vault.on("rename", () => this.scheduleEnhancement(200)));
+    this.registerDomEvent(document, "click", (ev) => {
+      if (!this.settings.syncHabitsWithDailyNote)
+        return;
+      const target = ev.target;
+      if (!target?.closest?.(".yh-view .yh-habit-today-check"))
+        return;
+      window.setTimeout(() => {
+        void this.syncHomePulseHabitsToDailyNote();
+      }, 80);
+    });
     this.bodyObserver = new MutationObserver((mutations) => {
       if (this.isRenderingTasks)
         return;
@@ -352,7 +477,14 @@ var HomePulseLoeyEnhancerPlugin = class extends import_obsidian.Plugin {
         this.applyClock12h();
       }
     }, 1e3);
-    this.app.workspace.onLayoutReady(() => this.scheduleEnhancement(100));
+    this.app.workspace.onLayoutReady(() => {
+      this.scheduleEnhancement(100);
+      if (this.settings.syncHabitsWithDailyNote) {
+        window.setTimeout(() => {
+          void this.syncDailyNoteHabitsToHomePulse();
+        }, 400);
+      }
+    });
   }
   onunload() {
     if (this.bodyObserver) {
@@ -375,6 +507,90 @@ var HomePulseLoeyEnhancerPlugin = class extends import_obsidian.Plugin {
   async saveSettings() {
     await this.saveData(this.settings);
     this.scheduleEnhancement(20);
+  }
+  getTodayDailyNotePath(todayIso = getLocalIsoDate()) {
+    return `01-Daily/${todayIso.slice(0, 7)}/${todayIso}.md`;
+  }
+  getHomePulsePlugin() {
+    const plugins = this.app.plugins?.plugins;
+    return plugins?.homepulse ?? null;
+  }
+  readHabitStatesFromHomePulseOrDom(todayIso) {
+    const states = {};
+    const hp = this.getHomePulsePlugin();
+    const widgets = hp?.data?.widgets;
+    if (widgets) {
+      for (const [id, widget] of Object.entries(widgets)) {
+        if (!id.startsWith("habits") || !widget?.state)
+          continue;
+        const list = Array.isArray(widget.state.habits) ? widget.state.habits : [];
+        const completions = widget.state.completions ?? {};
+        for (const h of list) {
+          states[h] = Boolean(completions[`${h}|${todayIso}`]);
+        }
+      }
+    }
+    if (Object.keys(states).length > 0)
+      return states;
+    document.querySelectorAll(".yh-view .yh-habit-today-check").forEach((btn) => {
+      const label = btn.getAttribute("aria-label")?.trim();
+      if (label) {
+        states[label] = btn.getAttribute("aria-pressed") === "true";
+      }
+    });
+    return states;
+  }
+  async syncHomePulseHabitsToDailyNote() {
+    const todayIso = getLocalIsoDate();
+    const dailyPath = this.getTodayDailyNotePath(todayIso);
+    const abstract = this.app.vault.getAbstractFileByPath(dailyPath);
+    if (!(abstract instanceof import_obsidian.TFile))
+      return;
+    const habitStates = this.readHabitStatesFromHomePulseOrDom(todayIso);
+    if (Object.keys(habitStates).length === 0)
+      return;
+    this.selfDailyHabitWriteUntil = Date.now() + 1500;
+    try {
+      await this.app.vault.process(abstract, (raw) => {
+        const updated = syncHabitsSectionInMarkdown(raw, habitStates);
+        return updated ?? raw;
+      });
+    } catch (err) {
+      new import_obsidian.Notice(`Habit sync to daily note failed: ${err.message}`);
+    }
+  }
+  async syncDailyNoteHabitsToHomePulse(fileOverride) {
+    const todayIso = getLocalIsoDate();
+    const dailyFile = fileOverride ?? this.app.vault.getAbstractFileByPath(this.getTodayDailyNotePath(todayIso));
+    if (!(dailyFile instanceof import_obsidian.TFile))
+      return;
+    const hp = this.getHomePulsePlugin();
+    if (!hp?.data?.widgets || typeof hp.saveData !== "function")
+      return;
+    const content = await this.app.vault.read(dailyFile);
+    const dailyStates = extractHabitsFromMarkdown(content);
+    if (Object.keys(dailyStates).length === 0)
+      return;
+    let anyChanged = false;
+    for (const [id, widget] of Object.entries(hp.data.widgets)) {
+      if (!id.startsWith("habits") || !widget?.state || !Array.isArray(widget.state.habits)) {
+        continue;
+      }
+      const { nextCompletions, changed } = mergeDailyHabitsIntoCompletions({
+        habits: widget.state.habits,
+        completions: widget.state.completions ?? {},
+        dailyStates,
+        todayIso
+      });
+      if (changed) {
+        widget.state.completions = nextCompletions;
+        anyChanged = true;
+      }
+    }
+    if (anyChanged) {
+      await hp.saveData(hp.data);
+      hp.scheduleRefresh?.();
+    }
   }
   scheduleEnhancement(delayMs = 80) {
     if (this.refreshTimerId !== null) {
@@ -591,6 +807,12 @@ var HomePulseLoeyEnhancerSettingTab = class extends import_obsidian.PluginSettin
           this.plugin.settings.maxOpenTasks = parsed;
           await this.plugin.saveSettings();
         }
+      })
+    );
+    new import_obsidian.Setting(containerEl).setName("Two-way Habits <-> Daily Note sync").setDesc("Sync HomePulse habit ticks with today\u2019s dated daily note (### \u{1F501} Habits).").addToggle(
+      (toggle) => toggle.setValue(this.plugin.settings.syncHabitsWithDailyNote).onChange(async (value) => {
+        this.plugin.settings.syncHabitsWithDailyNote = value;
+        await this.plugin.saveSettings();
       })
     );
   }

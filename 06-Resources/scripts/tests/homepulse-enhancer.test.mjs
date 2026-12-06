@@ -7,6 +7,10 @@ import {
   extractOpenTasksFromMarkdown,
   selectAndSortOpenTasks,
   toggleTaskLineInMarkdown,
+  normalizeHabitKey,
+  extractHabitsFromMarkdown,
+  syncHabitsSectionInMarkdown,
+  mergeDailyHabitsIntoCompletions,
 } from '../src/lib/homepulse-enhancer.ts';
 
 test('BEHAVIOR-homepulse-001: formatClock12h renders 12-hour clock with AM/PM', () => {
@@ -160,4 +164,102 @@ test('BEHAVIOR-homepulse-001: toggleTaskLineInMarkdown marks [ ] or [/] as [x] w
   const updated = toggleTaskLineInMarkdown(md, 2, '2026-12-06');
   assert.equal(updated, ['## In Progress', '- [x] Build view #priority/p2 ✅ 2026-12-06', '- [ ] Next item'].join('\n'));
   assert.equal(toggleTaskLineInMarkdown(md, 1, '2026-12-06'), null);
+});
+
+test('BEHAVIOR-homepulse-004: extractHabitsFromMarkdown and syncHabitsSectionInMarkdown scope strictly to Habits heading', () => {
+  const daily = [
+    '---',
+    'type: daily',
+    '---',
+    '### ✅ Tasks',
+    '- [ ] water',
+    '',
+    '### 🔁 Habits',
+    '> _Daily rituals._',
+    '- [ ] water',
+    '- [ ] prioritised',
+    '- [x] move',
+    '- [ ] *read*',
+    '',
+    '## 📝 Daily Log',
+    '- [ ] disconnect',
+  ].join('\n');
+
+  assert.equal(normalizeHabitKey(' *Prioritised* '), 'prioritised');
+  assert.deepEqual(extractHabitsFromMarkdown(daily), {
+    water: false,
+    prioritised: false,
+    move: true,
+    read: false,
+  });
+
+  const synced = syncHabitsSectionInMarkdown(daily, {
+    water: true,
+    prioritised: true,
+    move: false,
+    read: true,
+    disconnect: true,
+  });
+  assert.ok(synced !== null);
+  assert.equal(
+    synced,
+    [
+      '---',
+      'type: daily',
+      '---',
+      '### ✅ Tasks',
+      '- [ ] water',
+      '',
+      '### 🔁 Habits',
+      '> _Daily rituals._',
+      '- [x] water',
+      '- [x] prioritised',
+      '- [ ] move',
+      '- [x] *read*',
+      '',
+      '## 📝 Daily Log',
+      '- [ ] disconnect',
+    ].join('\n')
+  );
+
+  // Idempotent when already matching
+  assert.equal(
+    syncHabitsSectionInMarkdown(synced, {
+      water: true,
+      prioritised: true,
+      move: false,
+      read: true,
+    }),
+    null
+  );
+});
+
+test('BEHAVIOR-homepulse-004: mergeDailyHabitsIntoCompletions updates todayIso without disturbing history', () => {
+  const { nextCompletions, changed } = mergeDailyHabitsIntoCompletions({
+    habits: ['prioritised', 'water', 'move', 'read', 'tidy', 'disconnect'],
+    completions: {
+      'prioritised|2026-12-05': true,
+      'move|2026-12-06': true,
+    },
+    dailyStates: {
+      prioritised: true,
+      water: true,
+      move: false,
+    },
+    todayIso: '2026-12-06',
+  });
+  assert.equal(changed, true);
+  assert.deepEqual(nextCompletions, {
+    'prioritised|2026-12-05': true,
+    'prioritised|2026-12-06': true,
+    'water|2026-12-06': true,
+  });
+
+  const repeat = mergeDailyHabitsIntoCompletions({
+    habits: ['prioritised', 'water', 'move'],
+    completions: nextCompletions,
+    dailyStates: { prioritised: true, water: true, move: false },
+    todayIso: '2026-12-06',
+  });
+  assert.equal(repeat.changed, false);
 });

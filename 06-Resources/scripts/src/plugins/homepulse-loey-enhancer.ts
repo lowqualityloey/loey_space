@@ -2,9 +2,12 @@ import { App, Notice, Plugin, PluginSettingTab, Setting, TFile } from 'obsidian'
 import {
   ExtractedTask,
   TaskBucket,
+  extractHabitsFromMarkdown,
   extractOpenTasksFromMarkdown,
   formatClock12h,
+  mergeDailyHabitsIntoCompletions,
   selectAndSortOpenTasks,
+  syncHabitsSectionInMarkdown,
   toggleTaskLineInMarkdown,
 } from '../lib/homepulse-enhancer';
 
@@ -13,6 +16,20 @@ interface EnhancerSettings {
   enhanceOpenTasks: boolean;
   showBacklog: boolean;
   maxOpenTasks: number;
+  syncHabitsWithDailyNote: boolean;
+}
+
+interface HomePulseWidgetData {
+  state?: {
+    habits?: string[];
+    completions?: Record<string, boolean>;
+  };
+}
+
+interface HomePulsePluginLike {
+  data?: { widgets?: Record<string, HomePulseWidgetData> };
+  saveData?: (data: unknown) => Promise<void>;
+  scheduleRefresh?: () => void;
 }
 
 const DEFAULT_SETTINGS: EnhancerSettings = {
@@ -20,6 +37,7 @@ const DEFAULT_SETTINGS: EnhancerSettings = {
   enhanceOpenTasks: true,
   showBacklog: true,
   maxOpenTasks: 30,
+  syncHabitsWithDailyNote: true,
 };
 
 const BUCKET_LABELS: Record<TaskBucket, string> = {
@@ -49,6 +67,7 @@ export default class HomePulseLoeyEnhancerPlugin extends Plugin {
   private clockIntervalId: number | null = null;
   private refreshTimerId: number | null = null;
   private isRenderingTasks = false;
+  private selfDailyHabitWriteUntil = 0;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -60,10 +79,31 @@ export default class HomePulseLoeyEnhancerPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on('active-leaf-change', () => this.scheduleEnhancement())
     );
-    this.registerEvent(this.app.vault.on('modify', () => this.scheduleEnhancement(200)));
+    this.registerEvent(
+      this.app.vault.on('modify', (file) => {
+        this.scheduleEnhancement(200);
+        if (
+          this.settings.syncHabitsWithDailyNote &&
+          file instanceof TFile &&
+          Date.now() > this.selfDailyHabitWriteUntil &&
+          file.path === this.getTodayDailyNotePath()
+        ) {
+          void this.syncDailyNoteHabitsToHomePulse(file);
+        }
+      })
+    );
     this.registerEvent(this.app.vault.on('create', () => this.scheduleEnhancement(200)));
     this.registerEvent(this.app.vault.on('delete', () => this.scheduleEnhancement(200)));
     this.registerEvent(this.app.vault.on('rename', () => this.scheduleEnhancement(200)));
+
+    this.registerDomEvent(document, 'click', (ev) => {
+      if (!this.settings.syncHabitsWithDailyNote) return;
+      const target = ev.target as HTMLElement | null;
+      if (!target?.closest?.('.yh-view .yh-habit-today-check')) return;
+      window.setTimeout(() => {
+        void this.syncHomePulseHabitsToDailyNote();
+      }, 80);
+    });
 
     this.bodyObserver = new MutationObserver((mutations) => {
       if (this.isRenderingTasks) return;
@@ -92,7 +132,14 @@ export default class HomePulseLoeyEnhancerPlugin extends Plugin {
       }
     }, 1000);
 
-    this.app.workspace.onLayoutReady(() => this.scheduleEnhancement(100));
+    this.app.workspace.onLayoutReady(() => {
+      this.scheduleEnhancement(100);
+      if (this.settings.syncHabitsWithDailyNote) {
+        window.setTimeout(() => {
+          void this.syncDailyNoteHabitsToHomePulse();
+        }, 400);
+      }
+    });
   }
 
   onunload(): void {
@@ -118,6 +165,98 @@ export default class HomePulseLoeyEnhancerPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.scheduleEnhancement(20);
+  }
+
+  private getTodayDailyNotePath(todayIso = getLocalIsoDate()): string {
+    return `01-Daily/${todayIso.slice(0, 7)}/${todayIso}.md`;
+  }
+
+  private getHomePulsePlugin(): HomePulsePluginLike | null {
+    const plugins = (
+      this.app as unknown as { plugins?: { plugins?: Record<string, HomePulsePluginLike> } }
+    ).plugins?.plugins;
+    return plugins?.homepulse ?? null;
+  }
+
+  private readHabitStatesFromHomePulseOrDom(todayIso: string): Record<string, boolean> {
+    const states: Record<string, boolean> = {};
+    const hp = this.getHomePulsePlugin();
+    const widgets = hp?.data?.widgets;
+    if (widgets) {
+      for (const [id, widget] of Object.entries(widgets)) {
+        if (!id.startsWith('habits') || !widget?.state) continue;
+        const list = Array.isArray(widget.state.habits) ? widget.state.habits : [];
+        const completions = widget.state.completions ?? {};
+        for (const h of list) {
+          states[h] = Boolean(completions[`${h}|${todayIso}`]);
+        }
+      }
+    }
+    if (Object.keys(states).length > 0) return states;
+
+    document.querySelectorAll<HTMLButtonElement>('.yh-view .yh-habit-today-check').forEach((btn) => {
+      const label = btn.getAttribute('aria-label')?.trim();
+      if (label) {
+        states[label] = btn.getAttribute('aria-pressed') === 'true';
+      }
+    });
+    return states;
+  }
+
+  private async syncHomePulseHabitsToDailyNote(): Promise<void> {
+    const todayIso = getLocalIsoDate();
+    const dailyPath = this.getTodayDailyNotePath(todayIso);
+    const abstract = this.app.vault.getAbstractFileByPath(dailyPath);
+    if (!(abstract instanceof TFile)) return;
+
+    const habitStates = this.readHabitStatesFromHomePulseOrDom(todayIso);
+    if (Object.keys(habitStates).length === 0) return;
+
+    this.selfDailyHabitWriteUntil = Date.now() + 1500;
+    try {
+      await this.app.vault.process(abstract, (raw) => {
+        const updated = syncHabitsSectionInMarkdown(raw, habitStates);
+        return updated ?? raw;
+      });
+    } catch (err) {
+      new Notice(`Habit sync to daily note failed: ${(err as Error).message}`);
+    }
+  }
+
+  private async syncDailyNoteHabitsToHomePulse(fileOverride?: TFile): Promise<void> {
+    const todayIso = getLocalIsoDate();
+    const dailyFile =
+      fileOverride ?? this.app.vault.getAbstractFileByPath(this.getTodayDailyNotePath(todayIso));
+    if (!(dailyFile instanceof TFile)) return;
+
+    const hp = this.getHomePulsePlugin();
+    if (!hp?.data?.widgets || typeof hp.saveData !== 'function') return;
+
+    const content = await this.app.vault.read(dailyFile);
+    const dailyStates = extractHabitsFromMarkdown(content);
+    if (Object.keys(dailyStates).length === 0) return;
+
+    let anyChanged = false;
+    for (const [id, widget] of Object.entries(hp.data.widgets)) {
+      if (!id.startsWith('habits') || !widget?.state || !Array.isArray(widget.state.habits)) {
+        continue;
+      }
+      const { nextCompletions, changed } = mergeDailyHabitsIntoCompletions({
+        habits: widget.state.habits,
+        completions: widget.state.completions ?? {},
+        dailyStates,
+        todayIso,
+      });
+      if (changed) {
+        widget.state.completions = nextCompletions;
+        anyChanged = true;
+      }
+    }
+
+    if (anyChanged) {
+      await hp.saveData(hp.data);
+      hp.scheduleRefresh?.();
+    }
   }
 
   private scheduleEnhancement(delayMs = 80): void {
@@ -374,6 +513,16 @@ class HomePulseLoeyEnhancerSettingTab extends PluginSettingTab {
             this.plugin.settings.maxOpenTasks = parsed;
             await this.plugin.saveSettings();
           }
+        })
+      );
+
+    new Setting(containerEl)
+      .setName('Two-way Habits <-> Daily Note sync')
+      .setDesc('Sync HomePulse habit ticks with today’s dated daily note (### 🔁 Habits).')
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.syncHabitsWithDailyNote).onChange(async (value) => {
+          this.plugin.settings.syncHabitsWithDailyNote = value;
+          await this.plugin.saveSettings();
         })
       );
   }
