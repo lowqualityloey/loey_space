@@ -16,7 +16,7 @@ second copy of a rule is a copy that can drift.
 <!-- PROMPTKIT_START -->
 ## PromptKit OS: Engineering Operating System
 PromptKit OS is active in this workspace (`./.promptkit`). Follow these protocols, workflows, and quality gates during design, code generation, and review:
-Engine: v2.10.1-3-gb65f0ed4 (b65f0ed) — stamped at install time; run `pk:sync` to check for drift.
+Engine: v2.12.0 (ca1cf1c) — stamped at install time; run `pk:sync` to check for drift.
 
 ### Fast Shorthand Triggers (Collision-Free)
 Activate workflows anytime with these namespaced triggers:
